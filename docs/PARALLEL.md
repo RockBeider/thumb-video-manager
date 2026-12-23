@@ -18,10 +18,11 @@
 | T1 폴더 스캔 | TSK-KB99BX | `apps/server/src/modules/library` | T0 |
 | T2 커버, 스프라이트 | TSK-FWA47B | `apps/server/src/modules/media` | T0 |
 | T3 중복 검사 | TSK-AJBC4R | `apps/server/src/modules/dedupe` | T0 |
+| T3-1 중복 검사 결함 수정 | TSK-WYT5XS | `apps/server/src/modules/dedupe` | T3 |
 | T4 시스템, 설정 | TSK-DG2362 | `apps/server/src/modules/system`, `apps/web/src/features/settings` | T0 |
 | T5 영상 목록 화면 | TSK-A4VXVB | `apps/web/src/features/library` | T0 |
 | T6 중복 비교 화면 | TSK-GPC6MB | `apps/web/src/features/duplicates` | T0 |
-| T7 통합 검증 | TSK-AANQM3 | `tests/e2e` | T1~T6 |
+| T7 통합 검증 | TSK-AANQM3 | `tests/e2e` | T1~T6, T3-1 |
 
 T2~T6은 동시에 진행할 수 있다. 상세는 `docs/tasks/T<번호>-*.md`에 있다.
 

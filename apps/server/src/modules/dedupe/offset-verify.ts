@@ -100,41 +100,46 @@ export async function verifyTrimmedPair(
   }
 
   try {
-    const candidates = new Set([0, Math.max(0, diff)]);
-    if (hintDelta !== null) candidates.add(hintDelta);
-    if (diff <= 1) {
-      for (const d of [-3, -2, -1, -0.5, 0.5, 1, 2, 3]) candidates.add(d);
-    } else {
-      for (let d = 1; d < diff; d++) candidates.add(d);
-    }
-    let ranked = await score(probes, [...candidates], 2);
-    if (ranked[0]!.similarity < deps.settings.get().similarityThreshold) {
-      const refined = new Set<number>();
-      for (const { delta } of ranked.slice(0, 3)) {
-        for (const step of [-0.5, -0.25, 0.25, 0.5]) {
-          const d = delta + step;
-          if (d >= 0 && d <= diff && !candidates.has(d)) refined.add(d);
-        }
+    const threshold = deps.settings.get().similarityThreshold;
+    const candidates = new Set<number>();
+    let ranked: { delta: number; similarity: number }[] = [];
+
+    /** 후보를 더해 순위를 다시 매기고, 상위 후보를 많은 장면으로 확인한 유사도를 반환한다. */
+    const tryDeltas = async (deltas: number[]): Promise<number | null> => {
+      for (const delta of deltas) candidates.add(delta);
+      ranked = await score(probes, [...candidates], 2);
+      const top = ranked[0]!.similarity;
+      if (top < ANCHOR_MIN_SIM) return null;
+      let best: number | null = null;
+      for (const { delta, similarity } of ranked) {
+        if (similarity < top - CLOSE_SCORE_GAP) break;
+        const start = Math.max(0, -delta);
+        const end = Math.min(dShort, dLong - delta);
+        const overlap = end - start;
+        if (overlap < dShort * MIN_OVERLAP_RATIO || dLong - overlap > MAX_TRIM_DIFF_SEC + 0.5) continue;
+        const pool = validAnchors.filter(a => a.timeSec >= start + EDGE_MARGIN_SEC && a.timeSec <= end - EDGE_MARGIN_SEC);
+        const verify = pickEvenly(pool, MAX_VERIFY_POINTS);
+        if (!verify.length) continue;
+        const [result] = await score(verify, [delta], 4);
+        if (result && result.similarity > (best ?? 0)) best = result.similarity;
+        if (best === 1) break;
       }
-      ranked = await score(probes, [...candidates, ...refined], 2);
-    }
-    const top = ranked[0]!.similarity;
-    if (top < ANCHOR_MIN_SIM) return null;
+      return best;
+    };
+    const inRange = (delta: number) => delta >= 0 && delta <= diff;
+    const around = (deltas: number[], steps: number[]) => deltas.flatMap(delta => steps.map(step => delta + step)).filter(inRange);
+
+    // 장면을 뽑는 비용이 크므로 가능성이 높은 위치부터 단계별로 늘리고, 기준을 넘으면 멈춘다.
     let best: number | null = null;
-    for (const { delta, similarity } of ranked) {
-      if (similarity < top - CLOSE_SCORE_GAP) break;
-      const start = Math.max(0, -delta);
-      const end = Math.min(dShort, dLong - delta);
-      const overlap = end - start;
-      if (overlap < dShort * MIN_OVERLAP_RATIO || dLong - overlap > MAX_TRIM_DIFF_SEC + 0.5) continue;
-      const pool = validAnchors.filter(a => a.timeSec >= start + EDGE_MARGIN_SEC && a.timeSec <= end - EDGE_MARGIN_SEC);
-      const verify = pickEvenly(pool, MAX_VERIFY_POINTS);
-      if (!verify.length) continue;
-      const [result] = await score(verify, [delta], 4);
-      if (result && result.similarity > (best ?? 0)) best = result.similarity;
-      if (best === 1) break;
+    if (hintDelta !== null) {
+      best = await tryDeltas([0, Math.max(0, diff), hintDelta, ...around([hintDelta], [-1, -0.5, -0.25, 0.25, 0.5, 1])]);
+      if (best !== null && best >= threshold) return best;
     }
-    return best;
+    const seconds = diff <= 1 ? [-3, -2, -1, -0.5, 0.5, 1, 2, 3] : Array.from({ length: Math.ceil(diff) - 1 }, (_, i) => i + 1);
+    best = await tryDeltas([0, Math.max(0, diff), ...seconds]);
+    if (best !== null && best >= threshold) return best;
+    // 앞의 확인에서 순위가 높아도 최종 유사도가 기준에 못 미치면 0.5초쯤 어긋났을 수 있다.
+    return await tryDeltas(around(ranked.slice(0, 3).map(({ delta }) => delta), [-0.5, -0.25, 0.25, 0.5]));
   } catch (error) {
     if (signal.aborted) throw error;
     return null;

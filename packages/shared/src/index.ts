@@ -144,7 +144,7 @@ export const DEFAULT_SETTINGS: Settings = {
   frameCount: 100,
   tileSize: 240,
   ffmpegConcurrency: 4,
-  similarityThreshold: 0.9,
+  similarityThreshold: 0.85,
   videoExtensions: ['.mp4', '.mkv', '.avi', '.mov', '.wmv', '.webm', '.m4v', '.ts', '.m2ts', '.mpg', '.mpeg', '.flv'],
 };
 

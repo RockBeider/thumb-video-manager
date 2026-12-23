@@ -18,7 +18,8 @@ const USAGE = `사용법: node tests/e2e/benchmark.ts <speed|accuracy|groups> <�
 
   --videos <수>    표본 영상 수 (기본 4)
   --rounds <수>    speed 반복 횟수 (기본 2)
-  --report <폴더>  groups 결과를 저장할 새 폴더 (groups에서 필수)`;
+  --report <폴더>  groups 결과를 저장할 새 폴더 (groups에서 필수)
+  --data <폴더>    groups의 중간 데이터를 남길 폴더. 중단해도 같은 폴더로 다시 실행하면 이어서 한다.`;
 
 const FRAME_COUNTS = [50, 100, 200];
 const CONCURRENCIES = [2, 4, 8];
@@ -33,9 +34,9 @@ const COPIES: [name: string, args: string[]][] = [
   ['both', ['-ss', '7', '-t', String(CLIP_SECONDS - 15)]],
 ];
 
-async function openWorkspace() {
+async function openWorkspace(keepDir?: string) {
   const root = mkdtempSync(join(realpathSync.native(tmpdir()), 'tvm-bench-'));
-  const { app, deps } = await createApp({ dataDir: join(root, 'data') });
+  const { app, deps } = await createApp({ dataDir: keepDir ?? join(root, 'data') });
   // 실제 영상을 다루므로 파일을 옮기거나 여는 요청은 모두 막는다.
   app.addHook('onRequest', async ({ url }) => {
     if (url === API.trash || /\/(open|reveal)$/.test(url)) throw new HttpError(403, '측정 중에는 쓸 수 없습니다.');
@@ -53,14 +54,20 @@ async function openWorkspace() {
     async run(url: string, payload: object = {}) {
       const start = performance.now();
       const { id } = await request<Job>('POST', url, payload);
+      const timer = setInterval(() => {
+        const { processed, total, message } = deps.jobs.list().find((item) => item.id === id)!;
+        console.log(`  ${Math.round((performance.now() - start) / 60_000)}분: ${processed}/${total ?? '?'} ${message ?? ''}`);
+      }, 60_000);
       await deps.jobs.idle();
+      clearInterval(timer);
       const seconds = (performance.now() - start) / 1000;
       const job = deps.jobs.list().find((item) => item.id === id)!;
       if (job.status !== 'done') throw new Error(`${job.label}: ${job.error ?? job.status}`);
       return { job, seconds };
     },
     async addFolder(path: string): Promise<Folder> {
-      return request<Folder>('POST', API.folders, { path });
+      const known = (await request<Folder[]>('GET', API.folders)).find((item) => item.path.toLowerCase() === path.toLowerCase());
+      return known ?? request<Folder>('POST', API.folders, { path });
     },
     async videos(folderId: number): Promise<VideoItem[]> {
       const items: VideoItem[] = [];
@@ -243,11 +250,12 @@ const { values, positionals } = parseArgs({
     videos: { type: 'string', default: '4' },
     rounds: { type: 'string', default: '2' },
     report: { type: 'string' },
+    data: { type: 'string' },
   },
 });
 const [mode, input] = positionals;
 const [count, rounds] = [Number(values.videos), Number(values.rounds)];
-const valid = input && ['speed', 'accuracy', 'groups'].includes(mode!) && count >= 1 && rounds >= 1 && (mode !== 'groups' || values.report);
+const valid = input && ['speed', 'accuracy', 'groups'].includes(mode!) && count >= 1 && rounds >= 1 && (mode === 'groups' ? values.report : !values.data);
 if (!valid) {
   console.error(USAGE);
   process.exit(1);
@@ -255,7 +263,7 @@ if (!valid) {
 
 const folder = resolve(input);
 const before = await snapshot(folder);
-const space = await openWorkspace();
+const space = await openWorkspace(values.data && resolve(values.data));
 try {
   if (mode === 'speed') await speed(space, folder, count, rounds);
   else if (mode === 'accuracy') await accuracy(space, folder, count);

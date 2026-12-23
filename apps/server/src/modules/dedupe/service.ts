@@ -71,6 +71,7 @@ export async function runDedupe(deps: AppDeps, ctx: JobContext): Promise<void> {
     videoById.set(id, video);
     qualityById.set(id, {
       id,
+      durationSec: video.durationSec,
       width: video.width,
       height: video.height,
       bitRate: video.bitRate,

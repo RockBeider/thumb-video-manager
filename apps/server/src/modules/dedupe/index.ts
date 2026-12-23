@@ -1,20 +1,39 @@
-import { API } from '@tvm/shared';
-import type { CoreDeps, FrameHasher, RegisterModule } from '../../core/contracts.ts';
-import { notImplemented } from '../../core/errors.ts';
+import { API, type DuplicateKind } from '@tvm/shared';
+import type { RegisterModule } from '../../core/contracts.ts';
+import { ignoreDuplicateGroup, listDuplicates, runDedupe } from './service.ts';
 
-// T3 담당. 상세는 docs/tasks/T3-dedupe.md
-export function createFrameHasher(_core: CoreDeps): FrameHasher {
-  return {
-    // T3 완성 전에도 T2가 동작하도록 아무 일도 하지 않는다.
-    saveFrameHashes() {},
-  };
-}
+export { createFrameHasher } from './phash.ts';
 
-export const registerDedupe: RegisterModule = (app) => {
-  const todo = () => {
-    throw notImplemented('T3');
-  };
-  app.post(API.dedupe, todo);
-  app.get(API.duplicates, todo);
-  app.post('/api/duplicates/:id/ignore', todo);
+const idParams = { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] } as const;
+
+export const registerDedupe: RegisterModule = (app, deps) => {
+  app.post(API.dedupe, () =>
+    deps.jobs.enqueue('dedupe', '중복 검사', (ctx) => runDedupe(deps, ctx), 'dedupe'),
+  );
+
+  app.get<{ Querystring: { kind?: DuplicateKind; offset?: number; limit?: number } }>(
+    API.duplicates,
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: {
+            kind: { enum: ['exact', 'similar'] },
+            offset: { type: 'integer', minimum: 0, default: 0 },
+            limit: { type: 'integer', minimum: 1, maximum: 500, default: 100 },
+          },
+        },
+      },
+    },
+    (request) => listDuplicates(deps, request.query),
+  );
+
+  app.post<{ Params: { id: number } }>(
+    '/api/duplicates/:id/ignore',
+    { schema: { params: idParams } },
+    (request) => {
+      ignoreDuplicateGroup(deps, request.params.id);
+      return { ok: true };
+    },
+  );
 };

@@ -1,0 +1,26 @@
+{
+  "name": "thumb-video-manager",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev:server": "npm run dev -w @tvm/server",
+    "dev:web": "npm run dev -w @tvm/web",
+    "build": "npm run build -w @tvm/web",
+    "start": "npm run build && npm run start -w @tvm/server",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "agent-context-memory": "^0.8.0",
+    "typescript": "^7.1.2"
+  }
+}

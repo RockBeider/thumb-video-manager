@@ -1,0 +1,76 @@
+import {
+  API,
+  type ApiError,
+  type CoverCandidate,
+  type DuplicateKind,
+  type DuplicateListResult,
+  type Folder,
+  type Job,
+  type Settings,
+  type SystemStatus,
+  type TrashResult,
+  type VideoAssets,
+  type VideoItem,
+  type VideoListQuery,
+  type VideoListResult,
+} from '@tvm/shared';
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, init);
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as ApiError | null;
+    throw new Error(body?.error ?? `요청 실패 (${response.status})`);
+  }
+  return (await response.json()) as T;
+}
+
+const send = <T>(method: string, url: string, body?: unknown) =>
+  request<T>(url, {
+    method,
+    ...(body !== undefined && { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }),
+  });
+
+function withQuery(url: string, query: object): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== '') params.set(key, String(value));
+  }
+  return params.size ? `${url}?${params}` : url;
+}
+
+export const api = {
+  folders: () => request<Folder[]>(API.folders),
+  addFolder: (path: string) => send<Folder>('POST', API.folders, { path }),
+  removeFolder: (id: number) => send<{ ok: true }>('DELETE', API.folder(id)),
+  scan: (folderId?: number) => send<Job>('POST', API.scan, { folderId }),
+
+  videos: (query: VideoListQuery) => request<VideoListResult>(withQuery(API.videos, query)),
+  video: (id: number) => request<VideoItem>(API.video(id)),
+  openVideo: (id: number) => send<{ ok: true }>('POST', API.open(id)),
+  revealVideo: (id: number) => send<{ ok: true }>('POST', API.reveal(id)),
+  trashVideos: (ids: number[]) => send<TrashResult>('POST', API.trash, { ids }),
+
+  generate: (options: { videoIds?: number[]; force?: boolean } = {}) => send<Job>('POST', API.generate, options),
+  coverCandidates: (id: number) => request<CoverCandidate[]>(API.coverCandidates(id)),
+  setCoverTime: (id: number, timeSec: number) => send<VideoAssets>('POST', API.cover(id), { timeSec }),
+  uploadCover: (id: number, image: Blob) =>
+    request<VideoAssets>(API.cover(id), { method: 'PUT', body: image, headers: { 'Content-Type': image.type } }),
+
+  dedupe: () => send<Job>('POST', API.dedupe),
+  duplicates: (query: { kind?: DuplicateKind; offset?: number; limit?: number } = {}) =>
+    request<DuplicateListResult>(withQuery(API.duplicates, query)),
+  ignoreDuplicate: (groupId: number) => send<{ ok: true }>('POST', API.ignoreDuplicate(groupId)),
+
+  settings: () => request<Settings>(API.settings),
+  updateSettings: (patch: Partial<Settings>) => send<Settings>('PATCH', API.settings, patch),
+  status: () => request<SystemStatus>(API.status),
+
+  jobs: () => request<Job[]>(API.jobs),
+  cancelJob: (id: string) => send<{ ok: true }>('POST', API.cancelJob(id)),
+};
+
+export const coverUrl = (video: VideoItem): string | null =>
+  video.assets?.coverSource ? `${API.cover(video.id)}?v=${video.assets.version}` : null;
+
+export const spriteUrl = (video: VideoItem): string | null =>
+  video.assets?.sprite ? `${API.sprite(video.id)}?v=${video.assets.version}` : null;

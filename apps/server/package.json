@@ -1,0 +1,19 @@
+{
+  "name": "@tvm/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/main.ts",
+    "start": "node src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "@tvm/shared": "*",
+    "fastify": "^5.12.10",
+    "sharp": "^0.35.6",
+    "trash": "^10.1.1"
+  }
+}

@@ -1,0 +1,41 @@
+/* 공용 토큰과 골격. 화면별 스타일은 features/<이름>/ 안의 CSS에 둔다. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f7f8, #15171a);
+  --surface: light-dark(#ffffff, #1f2226);
+  --border: light-dark(#d9dde1, #33383e);
+  --text: light-dark(#1b1f23, #e8eaed);
+  --muted: light-dark(#5c6670, #9aa4ae);
+  --accent: light-dark(#0b6e69, #4fc3bb);
+  --danger: light-dark(#b3261e, #ff8a80);
+  --radius: 6px;
+  font: 14px/1.5 'Segoe UI', 'Malgun Gothic', sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { padding: 16px; }
+button, input, select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 5px 10px; }
+button { cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.topbar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 24px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.topbar nav { display: flex; gap: 16px; }
+.topbar a { color: var(--muted); text-decoration: none; padding: 2px 0; }
+.topbar a.active { color: var(--text); border-bottom: 2px solid var(--accent); }
+
+.jobbar { display: flex; align-items: center; gap: 12px; padding: 6px 16px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.jobbar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jobbar progress { flex: 1; min-width: 80px; accent-color: var(--accent); }
+.jobbar button { white-space: nowrap; }
+.jobbar-error { color: var(--danger); }
+
+.thumb { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #000; border-radius: var(--radius); }
+.thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.thumb-empty { position: absolute; inset: 0; display: grid; place-items: center; color: #9aa4ae; }
+.thumb-stage { position: absolute; inset: 0; display: grid; place-items: center; background: #000; }
+.thumb-tile { background-repeat: no-repeat; }
+.thumb-progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); }
+.thumb-time { position: absolute; right: 6px; bottom: 6px; padding: 0 5px; border-radius: 3px; background: rgb(0 0 0 / 0.75); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; }

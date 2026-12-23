@@ -117,10 +117,16 @@ export async function runDedupe(deps: AppDeps, ctx: JobContext): Promise<void> {
     });
   }
 
-  const similarGroups = groupByRepresentative('similar', qualityById, confirmed, threshold, ignoredPairs);
   ctx.signal.throwIfAborted();
 
-  transaction(deps.db, () => {
+  const counts = transaction(deps.db, () => {
+    const live = new Set(deps.db.prepare("SELECT id FROM videos WHERE status <> 'missing'").all().map(row => Number(row.id)));
+    // 삭제된 대표를 경유한 연결은 쓰지 않고 남은 영상의 직접 비교 결과로 다시 구성한다.
+    for (const id of qualityById.keys()) {
+      if (!live.has(id)) qualityById.delete(id);
+    }
+    const similarGroups = groupByRepresentative('similar', qualityById, confirmed, threshold, ignoredPairs);
+    const saved = { exact: 0, similar: 0 };
     deps.db.exec('DELETE FROM duplicate_groups');
     const insertGroup = deps.db.prepare('INSERT INTO duplicate_groups (kind, created_at) VALUES (?, ?)');
     const insertMember = deps.db.prepare(
@@ -128,15 +134,24 @@ export async function runDedupe(deps: AppDeps, ctx: JobContext): Promise<void> {
     );
     const now = Date.now();
     for (const group of [...exactGroups, ...similarGroups]) {
+      // 완전 일치 멤버는 이미 품질순이며, 새 대표와 무시된 쌍은 제외한다.
+      const members = group.members.filter(m => live.has(m.videoId));
+      const rep = members[0];
+      if (!rep) continue;
+      const others = members.slice(1).filter(m => !ignoredPairs.has(pairKey(rep.videoId, m.videoId)));
+      if (!others.length) continue;
       const { lastInsertRowid } = insertGroup.run(group.kind, now);
       const groupId = Number(lastInsertRowid);
-      for (const member of group.members) {
-        insertMember.run(groupId, member.videoId, member.similarity, member.isRepresentative ? 1 : 0);
+      insertMember.run(groupId, rep.videoId, 1, 1);
+      for (const member of others) {
+        insertMember.run(groupId, member.videoId, member.similarity, 0);
       }
+      saved[group.kind]++;
     }
+    return saved;
   });
 
-  ctx.progress({ message: `완전 일치 ${exactGroups.length}묶음, 유사 ${similarGroups.length}묶음` });
+  ctx.progress({ message: `완전 일치 ${counts.exact}묶음, 유사 ${counts.similar}묶음` });
 }
 
 /** missing 영상을 제외한 뒤 유효한 묶음을 확보 용량 내림차순으로 반환한다. */

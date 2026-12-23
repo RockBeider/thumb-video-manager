@@ -8,6 +8,7 @@ import type { Ffmpeg, Frame, FrameExtractor } from '../../core/contracts.ts';
 import { transaction } from '../../core/db.ts';
 import { createTestApp } from '../../core/testing.ts';
 import { compareSimilarVideos } from './compare.ts';
+import { runDedupe } from './service.ts';
 import { HASH_ALGO, computeFrameHash, decodeHashesToU32, encodeHashes, hashSimilarity } from './phash.ts';
 
 function ensureFolder(db: import('node:sqlite').DatabaseSync, path = 'X:\\videos'): number {
@@ -560,6 +561,56 @@ test('오래된 해시, algo 불일치, missing 영상을 제외하고 조회 �
   assert.equal(afterOneLeft.groups[0]!.reclaimableBytes, 8000);
 });
 
+for (const removed of [0, 1]) {
+  test(`검사 중 ${removed === 0 ? '대표' : '일반'} 영상 삭제 시 남은 직접 일치 쌍만 저장한다`, async (t) => {
+    const { app, deps } = await createTestApp(t, { overrides: { frames: { async extractAt() { return []; } } } });
+    const folderId = ensureFolder(deps.db);
+    const times = evenTimes(10, 10);
+    // 첫 영상만 두 사본 모두와 일치한다. 나머지 둘은 서로 10비트 차이다.
+    const videos = [[], [0, 1, 2, 3, 4], [5, 6, 7, 8, 9]].map((bits, i) => {
+      const video = insertVideo(deps.db, { folderId, path: `clip-${i}.mp4`, width: 1920 - i * 320 });
+      saveRawHashes(deps.db, video, times, times.map(() => makeValidHash(0x5555555555555555n, bits)));
+      return video;
+    });
+    let deleted = false;
+    await runDedupe(deps, {
+      signal: new AbortController().signal,
+      progress({ message }) {
+        if (message === '유사 장면 비교 중' && !deleted) {
+          deleted = deps.db.prepare('DELETE FROM videos WHERE id = ?').run(videos[removed]!.id).changes === 1;
+        }
+      },
+    });
+    assert.ok(deleted);
+    const { groups } = await getDuplicates(app);
+    assert.deepEqual(groups.map(g => g.members.map(m => m.video.id)), removed === 0 ? [] : [[videos[0]!.id, videos[2]!.id]]);
+    assert.equal(deps.db.prepare('SELECT id FROM duplicate_groups').all().length, groups.length);
+  });
+}
+
+test('완전 일치 대표 삭제 시 품질순으로 다시 선정하고 한 편만 남으면 저장하지 않는다', async (t) => {
+  const { app, deps, makeVideo, videosDir } = await createTestApp(t);
+  const folderId = ensureFolder(deps.db, videosDir);
+  const source = makeVideo('source.mp4');
+  const ids = [1920, 640, 1280].map(width => {
+    const path = join(videosDir, `${width}.mp4`);
+    copyFileSync(source, path);
+    return insertVideo(deps.db, { folderId, path, width, quickHash: quickFileTag(path), sizeBytes: statSync(path).size }).id;
+  });
+  for (const index of [0, 2]) {
+    await runDedupe(deps, {
+      signal: new AbortController().signal,
+      progress({ message }) {
+        if (message === '유사 장면 비교 중') deps.db.prepare('DELETE FROM videos WHERE id = ?').run(ids[index]!);
+      },
+    });
+    const rows = deps.db.prepare('SELECT video_id, is_representative FROM duplicate_members ORDER BY is_representative DESC').all();
+    assert.deepEqual(rows.map(r => [r.video_id, r.is_representative]), index === 0 ? [[ids[2], 1], [ids[1], 0]] : []);
+    assert.equal((await getDuplicates(app)).total, index === 0 ? 1 : 0);
+    assert.equal(deps.db.prepare('SELECT id FROM duplicate_groups').all().length, index === 0 ? 1 : 0);
+  }
+});
+
 test('성능: 영상 5,000개(장면 100개씩 무작위 해시) 비교 시간 측정 및 비교 중 API 응답성', async (t) => {
   const { app, deps } = await createTestApp(t);
   const folderId = ensureFolder(deps.db);
@@ -639,4 +690,30 @@ test('성능: 영상 5,000개(장면 100개씩 무작위 해시) 비교 시간 �
     `[bench] 5000 videos x 100 frames | pureCompare=${pureMs.toFixed(1)}ms | endToEnd=${totalMs.toFixed(1)}ms | apiCalls=${apiCalls} | maxApiLatency=${maxLatencyMs.toFixed(1)}ms`,
   );
   assert.ok(apiCalls >= 1, '비교 중 API 응답성 검증이 최소 1회 이상 실행되어야 한다');
+});
+
+test('성능: 길이 차이가 60초 이내인 무관한 영상 5,000개의 시간 이동 비교', async () => {
+  // 동일한 해시 입력으로 재측정할 수 있도록 시드를 고정한다.
+  let state = 91307;
+  function next() {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return state >>> 0;
+  }
+  const inputs = Array.from({ length: 5000 }, (_, id) => {
+    const durationSec = 100 + (id % 61);
+    return {
+      id, durationSec, timesSec: evenTimes(durationSec, 100),
+      hi: Uint32Array.from({ length: 100 }, () => next() | 0x80000000),
+      lo: Uint32Array.from({ length: 100 }, next),
+    };
+  });
+  const start = performance.now();
+  const result = await compareSimilarVideos(inputs, { threshold: 0.9 }, {
+    signal: new AbortController().signal, progress() {},
+  });
+  console.log(`[성능] 100~160초 비교 ${(performance.now() - start).toFixed(1)}ms, 확정 ${result.confirmed.length}쌍, 재확인 ${result.ambiguous.length}쌍`);
+  assert.equal(result.confirmed.length, 0);
+  assert.equal(result.ambiguous.length, 0);
 });

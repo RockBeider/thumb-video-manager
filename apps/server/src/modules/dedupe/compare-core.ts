@@ -4,7 +4,8 @@ export const SAMPLE_COUNT = 16;
 const TRIM_MAX_DIFF_SEC = 60;
 const LENGTH_MIN_RATIO = 0.9;
 const SHIFT_MIN_DIFF_SEC = 0.5;
-const SHIFT_EXTRA_OFFSETS_DIFF_SEC = 4;
+const STRONG_MATCH_DISTANCE = 16;
+const MIN_SHIFT_VOTES = 3;
 const FAST_PATH_MIN_SIM = 0.62;
 
 export interface SimilarVideoInput {
@@ -187,20 +188,17 @@ export function compareRow(
 
     if (!canTrimVerify) continue;
 
-    let shiftedSim = 0;
-    let hintDelta: number | null = null;
-    if (Math.abs(dA - dB) > SHIFT_MIN_DIFF_SEC) {
-      const shifted = computeBestShiftedSimilarity(dataset, i, j, options.ambiguousLow);
-      shiftedSim = shifted.similarity;
-      hintDelta = shifted.delta;
-    }
-
-    if (Math.max(directSim, shiftedSim) >= options.ambiguousLow) {
-      ambiguous.push({ videoA: idA, videoB: idB, directSim, shiftedSim, hintDelta });
+    const shifted = Math.abs(dA - dB) > SHIFT_MIN_DIFF_SEC
+      ? findShift(dataset, dA >= dB ? i : j, dA >= dB ? j : i)
+      : null;
+    if (directSim >= options.ambiguousLow || shifted) {
+      ambiguous.push({
+        videoA: idA, videoB: idB, directSim,
+        shiftedSim: shifted?.similarity ?? 0, hintDelta: shifted?.delta ?? null,
+      });
     }
   }
 }
-
 function computeDirectSimilarity(dataset: PackedDataset, i: number, j: number, minSim: number): number {
   const { frameOffsets, frameCounts, validCounts, hi, lo, sampleHi, sampleLo, sampleValidCount } = dataset;
   const nA = frameCounts[i]!;
@@ -279,126 +277,70 @@ function computeDirectSimilarity(dataset: PackedDataset, i: number, j: number, m
   return 1 - dist / (validPairs * HASH_BITS);
 }
 
-function computeBestShiftedSimilarity(
-  dataset: PackedDataset,
-  i: number,
-  j: number,
-  minSim: number,
-): { similarity: number; delta: number | null } {
+/** 강하게 일치한 장면들이 같은 시간 이동을 지지할 때만 실제 영상으로 재확인한다. */
+function findShift(dataset: PackedDataset, long: number, short: number) {
   const { durations, frameOffsets, frameCounts, hi, lo, times } = dataset;
-  const dA = durations[i]!;
-  const dB = durations[j]!;
-  const longIdx = dA >= dB ? i : j;
-  const shortIdx = dA >= dB ? j : i;
-  const dLong = durations[longIdx]!;
-  const dShort = durations[shortIdx]!;
-  const diff = dLong - dShort;
-  if (diff <= 0) return { similarity: 0, delta: null };
-
-  const offsets = diff >= SHIFT_EXTRA_OFFSETS_DIFF_SEC
-    ? [diff, 0, diff * 0.5, diff * 0.25, diff * 0.75]
-    : [diff, 0];
-
-  const offS = frameOffsets[shortIdx]!;
-  const nS = frameCounts[shortIdx]!;
-  const offL = frameOffsets[longIdx]!;
-  const nL = frameCounts[longIdx]!;
-  if (nS === 0 || nL === 0) return { similarity: 0, delta: null };
-
-  const timeTol = Math.max(1.5, (dLong / nL) * 0.8);
-  const maxAllowedFrac = 1 - minSim;
-  const minValidPairs = Math.min(nS, 3);
-  let bestSim = 0;
-  let bestDelta: number | null = null;
-
-  for (const delta of offsets) {
-    // 16개 균등 위치로 먼저 거친 필터링을 수행한다.
-    if (nS >= SAMPLE_COUNT && minSim > FAST_PATH_MIN_SIM) {
-      let sampleDist = 0;
-      let samplePairs = 0;
-      for (let s = 0; s < SAMPLE_COUNT; s++) {
-        const k = Math.floor(((s + 0.5) * nS) / SAMPLE_COUNT);
-        const hS = hi[offS + k]!;
-        const lS = lo[offS + k]!;
-        if (hS === 0 && lS === 0) continue;
-        const target = times[offS + k]! + delta;
-        const match = findNearestFrame(times, offL, nL, dLong, target, timeTol);
-        if (match < 0) continue;
-        const hL = hi[offL + match]!;
-        const lL = lo[offL + match]!;
-        if (hL === 0 && lL === 0) continue;
-        sampleDist += hammingDistance63(hS, lS, hL, lL);
-        samplePairs++;
-      }
-      if (samplePairs >= 4) {
-        const sampleSim = 1 - sampleDist / (samplePairs * HASH_BITS);
-        if (sampleSim < minSim - 0.15) continue;
+  const diff = durations[long]! - durations[short]!;
+  const start = frameOffsets[long]!;
+  const end = start + frameCounts[long]!;
+  const count = frameCounts[short]!;
+  // 장면이 많으면 먼저 균등 표본에서 일치 가능성을 확인한다.
+  // 짧거나 단색 장면이 많은 영상은 유효한 장면을 놓치지 않도록 모두 확인한다.
+  if (count > 2 * SAMPLE_COUNT && dataset.validCounts[short]! === count) {
+    let left = start;
+    let found = false;
+    for (let k = 0; k < SAMPLE_COUNT && !found; k++) {
+      const a = frameOffsets[short]! + Math.floor((k + 0.5) * count / SAMPLE_COUNT);
+      const t = times[a]!;
+      while (left < end && times[left]! < t - 1) left++;
+      for (let b = left; b < end && times[b]! <= t + diff + 1; b++) {
+        if (hammingDistance63(hi[a]!, lo[a]!, hi[b]!, lo[b]!) <= STRONG_MATCH_DISTANCE) {
+          found = true;
+          break;
+        }
       }
     }
-
-    let dist = 0;
-    let validPairs = 0;
-    for (let k = 0; k < nS; k++) {
-      const hS = hi[offS + k]!;
-      const lS = lo[offS + k]!;
-      if (hS === 0 && lS === 0) continue;
-      const target = times[offS + k]! + delta;
-      const match = findNearestFrame(times, offL, nL, dLong, target, timeTol);
-      if (match < 0) continue;
-      const hL = hi[offL + match]!;
-      const lL = lo[offL + match]!;
-      if (hL === 0 && lL === 0) continue;
-      dist += hammingDistance63(hS, lS, hL, lL);
-      validPairs++;
-      if (validPairs >= 8 && dist > (validPairs + (nS - k - 1)) * HASH_BITS * maxAllowedFrac) {
-        validPairs = -1;
-        break;
+    if (!found) return null;
+  }
+  // 정수 초 경계 양쪽의 일치를 모으되 한 장면은 같은 후보에 한 번만 반영한다.
+  let votes: Map<number, { lastShort: number; lastLong: number; count: number; sum: number }> | undefined;
+  let left = start;
+  for (let k = 0; k < count; k++) {
+    const a = frameOffsets[short]! + k;
+    const h = hi[a]!;
+    const l = lo[a]!;
+    if (!h && !l) continue;
+    const t = times[a]!;
+    while (left < end && times[left]! < t - 1) left++;
+    for (let b = left; b < end && times[b]! <= t + diff + 1; b++) {
+      const distance = hammingDistance63(h, l, hi[b]!, lo[b]!);
+      if (distance > STRONG_MATCH_DISTANCE || (!hi[b] && !lo[b])) continue;
+      const offset = times[b]! - t;
+      votes ??= new Map();
+      for (let d = Math.floor(offset); d <= Math.ceil(offset); d++) {
+        const delta = Math.max(0, Math.min(diff, d));
+        const vote = votes.get(delta);
+        if (!vote) votes.set(delta, { lastShort: k, lastLong: b, count: 1, sum: distance });
+        else if (vote.lastShort !== k && vote.lastLong < b) {
+          vote.lastShort = k;
+          vote.lastLong = b;
+          vote.count++;
+          vote.sum += distance;
+        }
       }
-    }
-    if (validPairs < minValidPairs) continue;
-    const sim = 1 - dist / (validPairs * HASH_BITS);
-    if (sim > bestSim) {
-      bestSim = sim;
-      bestDelta = delta;
     }
   }
-
-  return { similarity: bestSim, delta: bestDelta };
+  if (!votes) return null;
+  // 비교할 장면이 늘수록 우연히 같은 이동량에 모이는 해시도 늘어난다.
+  const validCount = Math.min(dataset.validCounts[short]!, dataset.validCounts[long]!);
+  const required = Math.max(MIN_SHIFT_VOTES, Math.ceil(validCount * 0.05));
+  let best = null;
+  for (const [delta, vote] of votes) {
+    if (vote.count < required) continue;
+    const similarity = 1 - vote.sum / (vote.count * HASH_BITS);
+    if (!best || vote.count > best.count || (vote.count === best.count && similarity > best.similarity)) {
+      best = { delta, count: vote.count, similarity };
+    }
+  }
+  return best;
 }
-
-function findNearestFrame(
-  times: Float32Array,
-  offset: number,
-  count: number,
-  duration: number,
-  targetSec: number,
-  toleranceSec: number,
-): number {
-  if (count <= 0 || targetSec < -toleranceSec || targetSec > duration + toleranceSec) return -1;
-  let guess = Math.round((targetSec / duration) * count - 0.5);
-  if (guess < 0) guess = 0;
-  else if (guess >= count) guess = count - 1;
-
-  // 균등 간격 가정이 약간 어긋난 경우 좌우 이웃까지 확인한다.
-  while (guess > 0 && times[offset + guess - 1]! >= targetSec) guess--;
-  while (guess + 1 < count && times[offset + guess + 1]! <= targetSec) guess++;
-
-  let bestIdx = guess;
-  let bestDiff = Math.abs(times[offset + guess]! - targetSec);
-  if (guess > 0) {
-    const d = Math.abs(times[offset + guess - 1]! - targetSec);
-    if (d < bestDiff) {
-      bestDiff = d;
-      bestIdx = guess - 1;
-    }
-  }
-  if (guess + 1 < count) {
-    const d = Math.abs(times[offset + guess + 1]! - targetSec);
-    if (d < bestDiff) {
-      bestDiff = d;
-      bestIdx = guess + 1;
-    }
-  }
-  return bestDiff <= toleranceSec ? bestIdx : -1;
-}
-

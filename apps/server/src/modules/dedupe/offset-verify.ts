@@ -5,10 +5,8 @@ import { computeFrameHash, hashSimilarity } from './phash.ts';
 const MAX_TRIM_DIFF_SEC = 60;
 const MIN_OVERLAP_RATIO = 0.5;
 const MAX_VERIFY_POINTS = 16;
-const ANCHOR_EARLY_STOP_SIM = 0.72;
 const ANCHOR_MIN_SIM = 0.7;
-const TIME_DEDUPE_EPS = 0.15;
-const TIME_MATCH_EPS = 0.05;
+const CLOSE_SCORE_GAP = 0.08;
 const EDGE_MARGIN_SEC = 0.05;
 
 export interface HashData {
@@ -36,37 +34,6 @@ function collectValidAnchors(data: HashData): Anchor[] {
     anchors.push({ timeSec: data.timesSec[i]!, hash: toBigIntHash(h, l) });
   }
   return anchors;
-}
-
-function pickClosest(anchors: readonly Anchor[], targetTime: number, excludeTime?: number): Anchor | null {
-  let best: Anchor | null = null;
-  let bestDiff = Infinity;
-  for (const anchor of anchors) {
-    if (excludeTime !== undefined && Math.abs(anchor.timeSec - excludeTime) < 1e-6) continue;
-    const diff = Math.abs(anchor.timeSec - targetTime);
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      best = anchor;
-    }
-  }
-  return best;
-}
-
-function buildProbeTimes(anchorTime: number, deltas: readonly number[], dLong: number): number[] {
-  const maxTime = dLong - EDGE_MARGIN_SEC;
-  if (maxTime < EDGE_MARGIN_SEC) return [];
-  const raw: number[] = [];
-  for (const delta of deltas) {
-    const t = anchorTime + delta;
-    if (t >= EDGE_MARGIN_SEC && t <= maxTime) raw.push(t);
-  }
-  raw.sort((a, b) => a - b);
-  const deduped: number[] = [];
-  for (const t of raw) {
-    const prev = deduped[deduped.length - 1];
-    if (prev === undefined || t - prev >= TIME_DEDUPE_EPS) deduped.push(t);
-  }
-  return deduped;
 }
 
 function pickEvenly<T>(items: readonly T[], maxCount: number): T[] {
@@ -99,120 +66,77 @@ export async function verifyTrimmedPair(
   const validAnchors = collectValidAnchors(shortHash);
   if (validAnchors.length === 0) return null;
 
-  const ref1 = pickClosest(validAnchors, dShort * 0.5);
-  if (!ref1) return null;
-  const ref2 =
-    pickClosest(validAnchors, dShort * 0.3, ref1.timeSec) ??
-    pickClosest(validAnchors, dShort * 0.7, ref1.timeSec);
+  const size = Math.min(240, Math.max(64, deps.settings.get().tileSize));
+  const probes = pickEvenly(validAnchors, 3);
+  const lastMs = (dLong - EDGE_MARGIN_SEC) * 1000;
+  const cache = new Map<number, bigint>();
+  const timeAt = (anchor: Anchor, delta: number) => Math.round((anchor.timeSec + delta) * 1000);
 
-  const candidateDeltas: number[] = [Math.max(0, diff), 0];
-  if (hintDelta !== null) candidateDeltas.push(hintDelta);
-  if (diff > 1) {
-    candidateDeltas.push(-1);
-    const step = diff <= 12 ? 1 : diff <= 30 ? 2 : 3;
-    for (let d = 0; d <= diff; d += step) candidateDeltas.push(d);
-    candidateDeltas.push(diff + 1);
-  } else {
-    candidateDeltas.push(-3, -2, -1, -0.5, 0, 0.5, 1, 2, 3);
+  // 후보별로 프로세스를 띄우지 않고 필요한 시각을 모은다. 탐색한 장면은 최종 비교에도 재사용한다.
+  async function score(anchors: Anchor[], deltas: number[], minPairs: number) {
+    const needed = new Set<number>();
+    for (const delta of deltas) {
+      for (const anchor of anchors) {
+        const ms = timeAt(anchor, delta);
+        if (ms >= EDGE_MARGIN_SEC * 1000 && ms <= lastMs && !cache.has(ms)) needed.add(ms);
+      }
+    }
+    signal.throwIfAborted();
+    if (needed.size) {
+      const frames = await deps.frames.extractAt(longVideo, [...needed].map(ms => ms / 1000), { size, signal });
+      for (const frame of frames) cache.set(Math.round(frame.timeSec * 1000), computeFrameHash(frame));
+    }
+    return deltas.map(delta => {
+      let sum = 0;
+      let count = 0;
+      for (const anchor of anchors) {
+        const hash = cache.get(timeAt(anchor, delta));
+        if (!hash) continue;
+        sum += hashSimilarity(hash, anchor.hash);
+        count++;
+      }
+      return { delta, similarity: count >= Math.min(anchors.length, minPairs) ? sum / count : 0 };
+    }).sort((a, b) => b.similarity - a.similarity);
   }
 
-  const size = Math.min(240, Math.max(64, deps.settings.get().tileSize));
-
-  const probeAnchor = async (anchor: Anchor, deltas: readonly number[]): Promise<{ bestDelta: number; bestSim: number }> => {
-    const times = buildProbeTimes(anchor.timeSec, deltas, dLong);
-    if (times.length === 0) return { bestDelta: 0, bestSim: 0 };
-    const frames = await deps.frames.extractAt(longVideo, times, { size, signal });
-    let bestDelta = 0;
-    let bestSim = 0;
-    for (const frame of frames) {
-      const hash = computeFrameHash(frame);
-      if (hash === 0n) continue;
-      const sim = hashSimilarity(hash, anchor.hash);
-      if (sim > bestSim) {
-        bestSim = sim;
-        bestDelta = frame.timeSec - anchor.timeSec;
-      }
-    }
-    return { bestDelta, bestSim };
-  };
-
   try {
-    signal.throwIfAborted();
-    let probe = await probeAnchor(ref1, candidateDeltas);
-    let usedAnchor = ref1;
-
-    if (probe.bestSim < ANCHOR_EARLY_STOP_SIM && ref2) {
-      const second = await probeAnchor(ref2, candidateDeltas);
-      if (second.bestSim > probe.bestSim) {
-        probe = second;
-        usedAnchor = ref2;
-      }
+    const candidates = new Set([0, Math.max(0, diff)]);
+    if (hintDelta !== null) candidates.add(hintDelta);
+    if (diff <= 1) {
+      for (const d of [-3, -2, -1, -0.5, 0.5, 1, 2, 3]) candidates.add(d);
+    } else {
+      for (let d = 1; d < diff; d++) candidates.add(d);
     }
-    if (probe.bestSim < ANCHOR_MIN_SIM) return null;
-
-    let bestDelta = probe.bestDelta;
-    if (diff > 1 && Math.abs(bestDelta) >= 0.1 && Math.abs(bestDelta - diff) >= 0.1) {
-      const refineDeltas = [bestDelta - 0.5, bestDelta - 0.25, bestDelta + 0.25, bestDelta + 0.5];
-      const refined = await probeAnchor(usedAnchor, refineDeltas);
-      if (refined.bestSim > probe.bestSim) bestDelta = refined.bestDelta;
-    }
-
-    const overlapStart = Math.max(0, -bestDelta);
-    const overlapEnd = Math.min(dShort, dLong - bestDelta);
-    const overlapLen = overlapEnd - overlapStart;
-    if (
-      overlapLen < dShort * MIN_OVERLAP_RATIO ||
-      dLong - overlapLen > MAX_TRIM_DIFF_SEC + 0.5 ||
-      Math.abs(bestDelta) > MAX_TRIM_DIFF_SEC + 0.5
-    ) {
-      return null;
-    }
-
-    const innerAnchors = validAnchors.filter(
-      (anchor) => anchor.timeSec >= overlapStart + EDGE_MARGIN_SEC && anchor.timeSec <= overlapEnd - EDGE_MARGIN_SEC,
-    );
-    const pool =
-      innerAnchors.length > 0
-        ? innerAnchors
-        : validAnchors.filter((anchor) => anchor.timeSec >= overlapStart && anchor.timeSec <= overlapEnd);
-    const verifyB = pickEvenly(pool, MAX_VERIFY_POINTS);
-    if (verifyB.length === 0) return null;
-
-    const targetTimes = verifyB.map((anchor) => anchor.timeSec + bestDelta);
-    const extracted = await deps.frames.extractAt(longVideo, targetTimes, { size, signal });
-    const matched = new Array<boolean>(verifyB.length).fill(false);
-
-    let simSum = 0;
-    let validPairs = 0;
-    for (const frame of extracted) {
-      let bestIdx = -1;
-      let bestDiff = TIME_MATCH_EPS;
-      for (let i = 0; i < targetTimes.length; i++) {
-        if (matched[i]) continue;
-        const d = Math.abs(frame.timeSec - targetTimes[i]!);
-        if (d < bestDiff) {
-          bestDiff = d;
-          bestIdx = i;
+    let ranked = await score(probes, [...candidates], 2);
+    if (ranked[0]!.similarity < deps.settings.get().similarityThreshold) {
+      const refined = new Set<number>();
+      for (const { delta } of ranked.slice(0, 3)) {
+        for (const step of [-0.5, -0.25, 0.25, 0.5]) {
+          const d = delta + step;
+          if (d >= 0 && d <= diff && !candidates.has(d)) refined.add(d);
         }
       }
-      if (bestIdx < 0) continue;
-      matched[bestIdx] = true;
-
-      const hash = computeFrameHash(frame);
-      if (hash === 0n) continue;
-      const sim = hashSimilarity(hash, verifyB[bestIdx]!.hash);
-      if (!Number.isNaN(sim)) {
-        simSum += sim;
-        validPairs++;
-      }
+      ranked = await score(probes, [...candidates, ...refined], 2);
     }
-
-    const minValid = Math.min(4, verifyB.length);
-    if (validPairs < minValid) return null;
-    return simSum / validPairs;
+    const top = ranked[0]!.similarity;
+    if (top < ANCHOR_MIN_SIM) return null;
+    let best: number | null = null;
+    for (const { delta, similarity } of ranked) {
+      if (similarity < top - CLOSE_SCORE_GAP) break;
+      const start = Math.max(0, -delta);
+      const end = Math.min(dShort, dLong - delta);
+      const overlap = end - start;
+      if (overlap < dShort * MIN_OVERLAP_RATIO || dLong - overlap > MAX_TRIM_DIFF_SEC + 0.5) continue;
+      const pool = validAnchors.filter(a => a.timeSec >= start + EDGE_MARGIN_SEC && a.timeSec <= end - EDGE_MARGIN_SEC);
+      const verify = pickEvenly(pool, MAX_VERIFY_POINTS);
+      if (!verify.length) continue;
+      const [result] = await score(verify, [delta], 4);
+      if (result && result.similarity > (best ?? 0)) best = result.similarity;
+      if (best === 1) break;
+    }
+    return best;
   } catch (error) {
     if (signal.aborted) throw error;
     return null;
   }
 }
-

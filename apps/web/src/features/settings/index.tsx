@@ -1,4 +1,176 @@
-// T4 담당. 상세는 docs/tasks/T4-system.md
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Settings } from '@tvm/shared';
+import { api } from '../../api/client.ts';
+import { queryKeys } from '../../api/queries.ts';
+import { formatBytes } from '../../components/format.ts';
+import './settings.css';
+
+function ErrorMessage({ error }: { error: Error | null }) {
+  return error && <p className="error" role="alert">{error.message}</p>;
+}
+
+function Folders() {
+  const client = useQueryClient();
+  const [path, setPath] = useState('');
+  const folders = useQuery({ queryKey: queryKeys.folders, queryFn: api.folders });
+  const change = useMutation({
+    mutationFn: async (value: string | number) => {
+      if (typeof value === 'number') await api.removeFolder(value);
+      else await api.addFolder(value);
+    },
+    onSuccess: async (_, value) => {
+      if (typeof value === 'string') setPath('');
+      await Promise.all([queryKeys.folders, queryKeys.videos, queryKeys.duplicates]
+        .map((queryKey) => client.invalidateQueries({ queryKey })));
+    },
+  });
+  const scan = useMutation({ mutationFn: api.scan });
+  const busy = change.isPending || scan.isPending;
+  return (
+    <section>
+      <h2>영상 폴더</h2>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); change.mutate(path.trim()); }}>
+        <input aria-label="영상 폴더 경로" placeholder="폴더 전체 경로" value={path}
+          disabled={busy} onChange={(e) => setPath(e.target.value)} />
+        <button className="primary" disabled={busy || !path.trim()}>등록</button>
+      </form>
+      {folders.isPending && <p>폴더를 불러오는 중입니다.</p>}
+      {folders.data?.length === 0 && <p>등록한 폴더가 없습니다. 폴더를 등록한 뒤 스캔하세요.</p>}
+      {folders.data?.map((folder) => (
+        <div className="stack divider" key={folder.id}>
+          <strong className="path">{folder.path}</strong>
+          <div className="row">
+            <div>영상 {folder.videoCount.toLocaleString()}개<br />
+              <small>{folder.lastScannedAt === null ? '스캔 전' :
+                '마지막 스캔 ' + new Date(folder.lastScannedAt).toLocaleString('ko-KR')}</small>
+            </div>
+            <button disabled={busy} onClick={() => scan.mutate(folder.id)}>스캔</button>
+            <button disabled={busy} className="remove" onClick={() => {
+              if (window.confirm(folder.path + '\n폴더와 영상 기록을 목록에서 제거할까요?\n원본 파일은 지워지지 않습니다.')) {
+                change.mutate(folder.id);
+              }
+            }}>제거</button>
+          </div>
+        </div>
+      ))}
+      <ErrorMessage error={folders.error ?? change.error ?? scan.error} />
+    </section>
+  );
+}
+
+function Status() {
+  const status = useQuery({ queryKey: queryKeys.status, queryFn: api.status });
+  const data = status.data;
+  return (
+    <section>
+      <div className="row">
+        <h2>시스템 상태</h2>
+        <button disabled={status.isFetching} onClick={() => void status.refetch()}>새로고침</button>
+      </div>
+      {status.isPending && <p>실행 도구를 확인하고 있습니다.</p>}
+      <ErrorMessage error={status.error} />
+      {data && <>
+        {(['ffmpeg', 'ffprobe'] as const).map((tool) => (
+          <div key={tool} className="tool">
+            <strong>{tool}</strong>
+            {data[tool] ? <>
+              <span>{data[tool].version.split(' Copyright')[0]}</span>
+              <small>{data[tool].path}</small>
+            </> : <p className="error">실행 파일 경로를 확인하세요.</p>}
+          </div>
+        ))}
+        <div className="tool divider">
+          <strong>커버 및 스프라이트 용량</strong>
+          <b className="size">{formatBytes(data.cacheBytes)}</b>
+          <small>데이터 폴더 · {data.dataDir}</small>
+        </div>
+      </>}
+    </section>
+  );
+}
+
+const fields = [
+  ['frameCount', '장면 수', 10, 400],
+  ['tileSize', '타일 크기(px)', 80, 480],
+  ['ffmpegConcurrency', '동시 실행 수', 1, 16],
+  ['similarityThreshold', '유사도 기준', 0.5, 1],
+] as const;
+
+function Editor({ saved }: { saved: Settings }) {
+  const client = useQueryClient();
+  const [dirty, setDirty] = useState(false);
+  const save = useMutation({
+    mutationFn: api.updateSettings,
+    onSuccess: (settings) => {
+      client.setQueryData(queryKeys.settings, settings);
+      void client.invalidateQueries({ queryKey: queryKeys.status });
+      setDirty(false);
+    },
+  });
+  const generate = useMutation({ mutationFn: () => api.generate({ force: true }) });
+  const busy = save.isPending || generate.isPending;
+  return (
+    <form className="stack" onChange={() => { setDirty(true); save.reset(); generate.reset(); }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        const patch: Partial<Settings> = {};
+        for (const [key] of fields) patch[key] = Number(data.get(key));
+        patch.videoExtensions = String(data.get('videoExtensions')).split(/[,\s]+/).filter(Boolean);
+        patch.ffmpegPath = String(data.get('ffmpegPath'));
+        patch.ffprobePath = String(data.get('ffprobePath'));
+        save.mutate(patch);
+      }}>
+      <section>
+        <h2>썸네일과 중복 검사</h2>
+        <div className="fields">
+          {fields.map(([key, label, min, max]) => (
+            <label key={key}>{label}
+              <input type="number" required name={key} min={min} max={max} disabled={busy}
+                step={key === 'similarityThreshold' ? 'any' : 1} defaultValue={saved[key]} />
+              <small>{min} ~ {max}</small>
+            </label>
+          ))}
+        </div>
+        <label>영상 확장자
+          <input required name="videoExtensions" disabled={busy} defaultValue={saved.videoExtensions.join(', ')} />
+          <small>쉼표 또는 공백으로 구분하세요.</small>
+        </label>
+        <h2 className="divider">실행 파일</h2>
+        <p>경로를 비워 두면 자동으로 찾습니다.</p>
+        {(['ffmpegPath', 'ffprobePath'] as const).map((key) => (
+          <label key={key}>{key.slice(0, -4)} 경로
+            <input name={key} placeholder="자동 탐색" disabled={busy} defaultValue={saved[key]} />
+          </label>
+        ))}
+        <ErrorMessage error={save.error} />
+        <div className="row divider">
+          <span role="status">{dirty ? '저장하지 않은 변경 사항이 있습니다.' : '현재 저장된 설정입니다.'}</span>
+          <button className="primary" disabled={!dirty || busy}>{save.isPending ? '저장 중' : '설정 저장'}</button>
+        </div>
+      </section>
+      <section>
+        <h2>전체 다시 만들기</h2>
+        <p>장면 수와 타일 크기는 새로 만드는 썸네일부터 적용됩니다. 기존 영상에도 적용하려면 설정을 저장한 뒤 전체 다시 만들기를 실행하세요.</p>
+        <button type="button" disabled={dirty || busy} onClick={() => generate.mutate()}>전체 다시 만들기</button>
+        {generate.isSuccess && <p role="status">작업 대기열에 추가했습니다.</p>}
+        <ErrorMessage error={generate.error} />
+      </section>
+    </form>
+  );
+}
+
 export function SettingsPage() {
-  return <p>설정 화면은 아직 준비 중입니다.</p>;
+  const settings = useQuery({ queryKey: queryKeys.settings, queryFn: api.settings });
+  return (
+    <div className="settings">
+      <h1>설정</h1>
+      <div className="columns">
+        {settings.data ? <Editor key={JSON.stringify(settings.data)} saved={settings.data} /> :
+          settings.isPending ? <p>설정을 불러오는 중입니다.</p> : <ErrorMessage error={settings.error} />}
+        <div className="stack"><Folders /><Status /></div>
+      </div>
+    </div>
+  );
 }

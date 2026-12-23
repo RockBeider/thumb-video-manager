@@ -1,0 +1,88 @@
+import { readdir, stat } from 'node:fs/promises';
+import { basename, isAbsolute, join } from 'node:path';
+import { DEFAULT_SETTINGS, type Settings, type SystemStatus } from '@tvm/shared';
+import type { CoreDeps, Ffmpeg } from '../../core/contracts.ts';
+import { HttpError } from '../../core/errors.ts';
+import { createFfmpeg } from '../../core/ffmpeg.ts';
+
+const ranges = {
+  frameCount: [10, 400],
+  tileSize: [80, 480],
+  ffmpegConcurrency: [1, 16],
+  similarityThreshold: [0.5, 1],
+} as const;
+
+async function describe(runner: Ffmpeg, tool: 'ffmpeg' | 'ffprobe') {
+  const path = runner.locate(tool);
+  if (!path) return null;
+  try {
+    const { stdout } = await runner.run(tool, ['-version'], { timeoutMs: 5000 });
+    const version = stdout.toString().split(/\r?\n/)[0]!.trim();
+    return version.startsWith(tool + ' version ') ? { path, version } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function updateSettings({ settings }: CoreDeps, body: unknown) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, '설정 객체가 필요합니다.');
+  const patch: Partial<Settings> = {};
+  for (const [key, value] of Object.entries(body)) {
+    if (!Object.hasOwn(DEFAULT_SETTINGS, key)) throw new HttpError(400, '알 수 없는 설정입니다. ' + key);
+    if (key === 'videoExtensions') {
+      if (!Array.isArray(value) || !value.length) throw new HttpError(400, '영상 확장자를 입력하세요.');
+      patch.videoExtensions = [...new Set(value.map((entry: unknown) => {
+        if (typeof entry !== 'string' || !/^\.?[a-z0-9]+$/i.test(entry.trim())) {
+          throw new HttpError(400, '확장자는 영문과 숫자로 입력하세요.');
+        }
+        return '.' + entry.trim().toLowerCase().replace(/^\./, '');
+      }))];
+    } else if (key === 'ffmpegPath' || key === 'ffprobePath') {
+      if (typeof value !== 'string') throw new HttpError(400, '실행 파일 경로를 입력하세요.');
+      patch[key] = value.trim();
+    } else {
+      const field = key as keyof typeof ranges;
+      const [min, max] = ranges[field];
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max ||
+          (field !== 'similarityThreshold' && !Number.isInteger(value))) {
+        throw new HttpError(400, key + ' 값은 ' + min + '~' + max + ' 범위로 입력하세요.');
+      }
+      patch[field] = value;
+    }
+  }
+
+  // 검증 중에는 다른 작업이 사용하는 설정을 바꾸지 않는다.
+  const candidate = createFfmpeg({ ...settings, get: () => ({ ...settings.get(), ...patch }) });
+  for (const tool of ['ffmpeg', 'ffprobe'] as const) {
+    const path = tool === 'ffmpeg' ? patch.ffmpegPath : patch.ffprobePath;
+    if (!path) continue;
+    const name = basename(path).toLowerCase();
+    if (!isAbsolute(path) || ![tool, tool + '.exe'].includes(name) ||
+        !(await stat(path).catch(() => null))?.isFile() || !(await describe(candidate, tool))) {
+      throw new HttpError(400, tool + ' 실행 파일의 전체 경로와 버전을 확인하세요.');
+    }
+  }
+  return settings.update(patch);
+}
+
+async function folderBytes(dir: string): Promise<number> {
+  let total = 0;
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    try {
+      if (entry.isDirectory()) total += await folderBytes(path);
+      else if (entry.isFile()) total += (await stat(path)).size;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  return total;
+}
+
+export async function systemStatus({ ffmpeg: runner, paths }: CoreDeps): Promise<SystemStatus> {
+  const [ffmpeg, ffprobe, covers, sprites] = await Promise.all([
+    describe(runner, 'ffmpeg'), describe(runner, 'ffprobe'),
+    folderBytes(paths.coversDir), folderBytes(paths.spritesDir),
+  ]);
+  return { ffmpeg, ffprobe, dataDir: paths.dataDir, cacheBytes: covers + sprites };
+}

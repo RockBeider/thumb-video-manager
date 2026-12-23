@@ -49,7 +49,7 @@ export async function createApp({ dataDir, logger = false, overrides = {} }: App
   const app = Fastify({ logger });
   app.setErrorHandler((error: Error & { statusCode?: number }, request, reply) => {
     const status = error.statusCode ?? 500;
-    if (status >= 500 && status !== 501) request.log.error(error);
+    if (status >= 500) request.log.error(error);
     reply.status(status).send({ error: error.message });
   });
   registerLocalOnly(app);

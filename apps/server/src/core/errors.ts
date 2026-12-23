@@ -6,5 +6,3 @@ export class HttpError extends Error {
     this.statusCode = statusCode;
   }
 }
-
-export const notImplemented = (task: string) => new HttpError(501, `아직 구현되지 않았습니다 (${task})`);

@@ -5,7 +5,8 @@ const TRIM_MAX_DIFF_SEC = 60;
 const LENGTH_MIN_RATIO = 0.9;
 const SHIFT_MIN_DIFF_SEC = 0.5;
 const STRONG_MATCH_DISTANCE = 16;
-const MIN_SHIFT_VOTES = 3;
+/** 장면 수가 40 이하이면 장면 간격이 넓어 실제 사본도 둘만 일치할 수 있다. 우연히 맞은 쌍은 재확인에서 걸러진다. */
+const MIN_SHIFT_VOTES = 2;
 const FAST_PATH_MIN_SIM = 0.62;
 
 export interface SimilarVideoInput {

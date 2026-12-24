@@ -14,7 +14,7 @@ import { createFrameHasher, registerDedupe } from './modules/dedupe/index.ts';
 import { registerGroups } from './modules/groups/index.ts';
 import { registerLibrary } from './modules/library/index.ts';
 import { createFrameExtractor, registerMedia } from './modules/media/index.ts';
-import { createFaceEngine, registerPeople } from './modules/people/index.ts';
+import { createFaceEngine, createPeopleAnalyzer, registerPeople } from './modules/people/index.ts';
 import { registerSystem } from './modules/system/index.ts';
 
 export interface AppOptions {
@@ -42,11 +42,15 @@ export async function createApp({ dataDir, logger = false, overrides = {} }: App
     videos: createVideoReader(db),
     ...overrides,
   };
-  const deps: AppDeps = {
+  const media = {
     ...core,
     frames: overrides.frames ?? createFrameExtractor(core),
     hasher: overrides.hasher ?? createFrameHasher(core),
     faces: overrides.faces ?? createFaceEngine(core),
+  };
+  const deps: AppDeps = {
+    ...media,
+    people: overrides.people ?? createPeopleAnalyzer(media),
   };
 
   const app = Fastify({ logger });

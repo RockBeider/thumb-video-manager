@@ -23,6 +23,8 @@ export interface ScanSummary {
   moved: number;
   missing: number;
   failed: number;
+  /** 새로 추가되거나 내용이 바뀐 정상 영상 번호 */
+  changedIds: number[];
 }
 
 const EMPTY_META: VideoMeta = {
@@ -42,7 +44,7 @@ export async function scanFolders(core: CoreDeps, folderIds: number[], ctx: JobC
   if (!core.ffmpeg.locate('ffprobe')) throw new Error('ffprobe 실행 파일을 찾을 수 없습니다. 설정에서 경로를 지정하세요.');
 
   const { db } = core;
-  const summary: ScanSummary = { added: 0, updated: 0, moved: 0, missing: 0, failed: 0 };
+  const summary: ScanSummary = { added: 0, updated: 0, moved: 0, missing: 0, failed: 0, changedIds: [] };
   const unreachable: string[] = [];
   const work: { folderId: number; file: FoundFile; known: KnownVideo | undefined }[] = [];
   const setStatus = db.prepare('UPDATE videos SET status = ?, error = NULL WHERE id = ?');
@@ -101,14 +103,17 @@ export async function scanFolders(core: CoreDeps, folderIds: number[], ctx: JobC
     const target = known ?? (hash ? findMoved(db, file, hash) : undefined);
     if (target) {
       updateVideo(db, target.id, folderId, file, hash, meta, error);
-      if (known) summary.updated++;
-      else {
+      if (known) {
+        summary.updated++;
+        if (!error) summary.changedIds.push(target.id);
+      } else {
         summary.moved++;
         summary.missing = Math.max(0, summary.missing - 1);
       }
     } else {
-      insertVideo(db, folderId, file, hash, meta, error);
+      const id = insertVideo(db, folderId, file, hash, meta, error);
       summary.added++;
+      if (!error) summary.changedIds.push(id);
     }
     ctx.progress({ processed: ++processed });
   });
@@ -154,12 +159,13 @@ const values = (folderId: number, file: FoundFile, hash: string | null, m: Video
   error,
 ];
 
-function insertVideo(db: DatabaseSync, ...args: Parameters<typeof values>): void {
-  db.prepare(
+function insertVideo(db: DatabaseSync, ...args: Parameters<typeof values>): number {
+  const { lastInsertRowid } = db.prepare(
     `INSERT INTO videos (folder_id, path, file_name, size_bytes, mtime_ms, quick_hash, duration_sec, width, height, fps,
        video_codec, audio_codec, bit_rate, status, error, added_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(...values(...args), Date.now());
+  return Number(lastInsertRowid);
 }
 
 function updateVideo(db: DatabaseSync, id: number, ...args: Parameters<typeof values>): void {

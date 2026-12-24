@@ -1,4 +1,4 @@
-import type { Person, PersonTrack, VideoItem } from '@tvm/shared';
+import type { Job, Person, PersonTrack, VideoItem } from '@tvm/shared';
 import { isMaskedSingle, personLabel } from '../../components/person.ts';
 
 /** 합치기 제안을 한 번에 보여주는 쌍의 수 */
@@ -38,6 +38,27 @@ export function mergeOrder([a, b]: readonly [Person, Person]): [Person, Person] 
   const [x, y] = [rank(a), rank(b)];
   const diff = x.map((value, i) => value - y[i]!).find((value) => value !== 0) ?? 0;
   return diff >= 0 ? [a, b] : [b, a];
+}
+
+/** 영상별 분석 실패는 작업을 실패로 만들지 않고 결과 문구에만 남는다. */
+export function hasFaceFailures(job: Job): boolean {
+  return job.type === 'faces' && Number(/실패 (\d+)/.exec(job.message ?? '')?.[1] ?? 0) > 0;
+}
+
+export interface FacesJobSummary {
+  active: Job | null;
+  /** 공용 작업 표시줄에 나오지 않는 실패 또는 영상별 부분 실패. 가장 최근에 끝난 작업만 본다. */
+  problem: { id: string; text: string } | null;
+}
+
+/** jobs는 최근 작업이 앞에 온다. */
+export function summarizeFacesJob(jobs: readonly Job[]): FacesJobSummary {
+  const active = jobs.find((job) => job.type === 'faces' && (job.status === 'running' || job.status === 'queued')) ?? null;
+  const latest = jobs.find((job) => job.type === 'faces' && job.finishedAt !== null);
+  let problem: FacesJobSummary['problem'] = null;
+  if (latest?.status === 'failed' && latest !== jobs[0]) problem = { id: latest.id, text: `${latest.label} 실패: ${latest.error}` };
+  else if (latest?.status === 'done' && hasFaceFailures(latest)) problem = { id: latest.id, text: `${latest.label}: ${latest.message}` };
+  return { active, problem };
 }
 
 export function mergeQuestion(target: Person, other: Person): string {

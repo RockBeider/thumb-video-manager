@@ -12,6 +12,7 @@ const FRAME_COUNT = 30;
 
 test('폴더 등록부터 휴지통 이동까지 브라우저에서 진행한다', async (t) => {
   const server = await startServer();
+  server.deps.settings.update({ autoAnalyzePeople: false });
   let page: Page | undefined;
   t.after(async () => {
     await page?.close();

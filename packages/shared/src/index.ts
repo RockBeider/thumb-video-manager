@@ -243,6 +243,8 @@ export interface Settings {
   /** 이 값 이상이면 similar로 묶는다. 0~1 */
   similarityThreshold: number;
   videoExtensions: string[];
+  /** 스캔으로 새 영상이나 바뀐 영상을 찾으면 인물 분석을 자동으로 이어서 실행한다. */
+  autoAnalyzePeople: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -253,6 +255,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ffmpegConcurrency: 4,
   similarityThreshold: 0.85,
   videoExtensions: ['.mp4', '.mkv', '.avi', '.mov', '.wmv', '.webm', '.m4v', '.ts', '.m2ts', '.mpg', '.mpeg', '.flv'],
+  autoAnalyzePeople: true,
 };
 
 export interface SystemStatus {

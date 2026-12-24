@@ -1,6 +1,6 @@
 import { access, readdir } from 'node:fs/promises';
-import type { GroupFilter, Video } from '@tvm/shared';
-import type { AppDeps, Frame, JobContext } from '../../core/contracts.ts';
+import type { Video } from '@tvm/shared';
+import type { AppDeps, Frame, JobContext, PeopleAnalyzeOptions } from '../../core/contracts.ts';
 import { removeOrphanSheets } from '../../core/faces.ts';
 import { sampleTimes } from '../../core/frames.ts';
 import { groupFilter } from '../../core/groups.ts';
@@ -13,13 +13,11 @@ import { findTracks, rebuildTracks } from './tracks.ts';
 const SCENE_COUNT = 100;
 const SCENE_SIZE = 1280;
 
-export interface AnalyzeOptions {
-  videoIds?: number[] | undefined;
-  groupId?: GroupFilter | undefined;
-  force?: boolean | undefined;
-}
+export type AnalyzeOptions = PeopleAnalyzeOptions;
 
-async function findTargets({ db, paths, faces }: AppDeps, { videoIds, groupId, force }: AnalyzeOptions): Promise<number[]> {
+type AnalyzeDeps = Omit<AppDeps, 'people'>;
+
+async function findTargets({ db, paths, faces }: AnalyzeDeps, { videoIds, groupId, force }: AnalyzeOptions): Promise<number[]> {
   const group = groupId === undefined ? null : groupFilter(groupId);
   const rows = db
     .prepare(
@@ -36,7 +34,7 @@ async function findTargets({ db, paths, faces }: AppDeps, { videoIds, groupId, f
 
 type Extracted = { video: Video; frames: Frame[] } | { video: Video; error: unknown } | null;
 
-async function extract(deps: AppDeps, id: number, signal: AbortSignal): Promise<Extracted> {
+async function extract(deps: AnalyzeDeps, id: number, signal: AbortSignal): Promise<Extracted> {
   const video = deps.videos.get(id);
   if (video?.status !== 'ok') return null;
   try {
@@ -49,7 +47,7 @@ async function extract(deps: AppDeps, id: number, signal: AbortSignal): Promise<
   }
 }
 
-async function analyzeOne({ faces: engine }: AppDeps, store: FaceStore, space: FaceSpace, video: Video, frames: Frame[], signal: AbortSignal): Promise<boolean> {
+async function analyzeOne({ faces: engine }: AnalyzeDeps, store: FaceStore, space: FaceSpace, video: Video, frames: Frame[], signal: AbortSignal): Promise<boolean> {
   const faces: FoundFace[] = [];
   for (const frame of frames) {
     signal.throwIfAborted();
@@ -59,7 +57,7 @@ async function analyzeOne({ faces: engine }: AppDeps, store: FaceStore, space: F
   return store.save(video, engine.algo, faces, tracks, space);
 }
 
-export async function analyzePeople(deps: AppDeps, store: FaceStore, options: AnalyzeOptions, ctx: JobContext): Promise<void> {
+export async function analyzePeople(deps: AnalyzeDeps, store: FaceStore, options: AnalyzeOptions, ctx: JobContext): Promise<void> {
   const { signal, progress } = ctx;
   if (!deps.ffmpeg.locate('ffmpeg')) throw new Error('ffmpeg 실행 파일을 찾을 수 없습니다. 설정에서 경로를 지정하세요.');
   await removeOrphanSheets(deps);

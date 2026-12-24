@@ -40,6 +40,9 @@ export async function updateSettings({ settings }: CoreDeps, body: unknown) {
     } else if (key === 'ffmpegPath' || key === 'ffprobePath') {
       if (typeof value !== 'string') throw new HttpError(400, '실행 파일 경로를 입력하세요.');
       patch[key] = value.trim();
+    } else if (key === 'autoAnalyzePeople') {
+      if (typeof value !== 'boolean') throw new HttpError(400, '인물 자동 분석 설정은 참/거짓 값이어야 합니다.');
+      patch.autoAnalyzePeople = value;
     } else {
       const field = key as keyof typeof ranges;
       const [min, max] = ranges[field];

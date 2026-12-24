@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
-import type { Job, JobType, Settings, Video, VideoItem } from '@tvm/shared';
+import type { GroupFilter, Job, JobType, Settings, Video, VideoItem } from '@tvm/shared';
 
 // 서버 모듈 사이의 계약. T0 완료 후 동결.
 
@@ -107,10 +107,23 @@ export interface CoreDeps {
   videos: VideoReader;
 }
 
+export interface PeopleAnalyzeOptions {
+  videoIds?: number[] | undefined;
+  groupId?: GroupFilter | undefined;
+  force?: boolean | undefined;
+}
+
+export interface PeopleAnalyzer {
+  enqueue(options?: PeopleAnalyzeOptions): Job;
+  /** 스캔으로 새로 찾거나 바뀐 정상 영상 중 분석 제외되지 않은 영상이 있으면 인물 분석 작업을 대기열에 넣는다. */
+  enqueueAfterScan(changedIds: readonly number[]): Job | null;
+}
+
 export interface AppDeps extends CoreDeps {
   frames: FrameExtractor;
   hasher: FrameHasher;
   faces: FaceEngine;
+  people: PeopleAnalyzer;
 }
 
 /** 각 모듈의 index.ts가 내보내는 라우트 등록 함수 */

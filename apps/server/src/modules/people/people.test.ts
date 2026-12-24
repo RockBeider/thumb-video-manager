@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
@@ -24,7 +24,7 @@ function embeddingOf(person: string): Float32Array {
   return normalize(vector);
 }
 
-async function setup(t: TestContext, names: string[]) {
+async function setup(t: TestContext, names: string[], autoAnalyze = false) {
   const seen: string[] = [];
   const names_: string[] = [];
   const control = { algo: 'fake/1', fail: '', onFrame: (_name: string) => {} };
@@ -55,6 +55,7 @@ async function setup(t: TestContext, names: string[]) {
   };
   const ctx = await createTestApp(t, { overrides: { frames, faces: engine } });
   const { app, deps, videosDir, makeVideo } = ctx;
+  deps.settings.update({ autoAnalyzePeople: autoAnalyze });
   for (const [i, name] of names.entries()) makeVideo(name, { size: `${64 + i * 2}x64` });
   const send = async <T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object, status = 200): Promise<T> => {
     const response = await app.inject({ method, url, ...(payload && { payload }) });
@@ -475,4 +476,72 @@ test('영상이 충분하면 공통 성분을 빼고 등장과 인물을 다시 
   const before = db.prepare('SELECT id, track_id FROM faces ORDER BY id').all();
   await run();
   assert.deepEqual(db.prepare('SELECT id, track_id FROM faces ORDER BY id').all(), before);
+});
+
+test('자동 분석이 켜져 있으면 스캔 뒤 새 영상과 바뀐 영상만 분석하고, 끄면 실행하지 않는다', async (t) => {
+  const ctx = await setup(t, ['1-a.mp4'], true);
+  assert.equal(ctx.deps.settings.get().autoAnalyzePeople, true);
+  const faceJobs = () => ctx.deps.jobs.list().filter((job) => job.type === 'faces');
+  assert.equal(faceJobs().length, 1);
+  assert.equal(faceJobs()[0]!.status, 'done');
+  assert.deepEqual(await ctx.groups(), [['1-a.mp4']]);
+
+  // 변경 없음, 이동, 읽기 실패 파일만 있으면 자동 분석을 추가하지 않는다.
+  await ctx.scan();
+  assert.equal(faceJobs().length, 1);
+  renameSync(join(ctx.videosDir, '1-a.mp4'), join(ctx.videosDir, '1-a-moved.mp4'));
+  writeFileSync(join(ctx.videosDir, 'broken.mp4'), 'not a video');
+  await ctx.scan();
+  assert.equal(faceJobs().length, 1, '이동과 읽기 실패만 있으면 분석하지 않는다');
+
+  // 제외한 영상만 변경되어도 자동 분석을 추가하지 않는다.
+  const movedId = ctx.deps.db.prepare("SELECT id FROM videos WHERE file_name = '1-a-moved.mp4'").get()!.id as number;
+  await ctx.send('POST', API.peopleExclusions, { videoIds: [movedId], excluded: true });
+  appendFileSync(join(ctx.videosDir, '1-a-moved.mp4'), 'x');
+  await ctx.scan();
+  assert.equal(faceJobs().length, 1, '분석 제외된 영상만 바뀌면 분석하지 않는다');
+
+  // 제외 해제 후 원본 변경 스캔 시 자동 재분석되고, 새 영상 추가 시 확정 인물도 유지된다.
+  await ctx.send('POST', API.peopleExclusions, { videoIds: [movedId], excluded: false });
+  appendFileSync(join(ctx.videosDir, '1-a-moved.mp4'), 'y');
+  await ctx.scan();
+  assert.equal(faceJobs().length, 2);
+  const person = ctx.personOf('1-a-moved.mp4');
+  ctx.confirm(person, '가');
+  appendFileSync(join(ctx.videosDir, '1-a-moved.mp4'), 'z');
+  await ctx.scan();
+  assert.equal(faceJobs().length, 3);
+  assert.equal(ctx.personOf('1-a-moved.mp4'), person);
+
+  // 설정을 끄면 새 영상을 스캔해도 자동 분석을 추가하지 않는다.
+  await ctx.send('PATCH', API.settings, { autoAnalyzePeople: false });
+  ctx.makeVideo('2-b.mp4', { size: '90x64' });
+  await ctx.scan();
+  assert.equal(faceJobs().length, 3);
+  const second = ctx.deps.db.prepare("SELECT id FROM videos WHERE file_name = '2-b.mp4'").get()!.id as number;
+  assert.equal((await ctx.send<VideoPeople>('GET', API.videoPeople(second))).state, 'none');
+});
+
+test('스캔 직후 썸네일 생성을 요청하면 스캔, 생성, 인물 분석 순서로 실행된다', async (t) => {
+  const ctx = await setup(t, [], true);
+  const order: string[] = [];
+  ctx.deps.jobs.subscribe((job) => {
+    if (job.status === 'done') order.push(job.type);
+  });
+  ctx.makeVideo('1-a.mp4', { size: '80x64' });
+  await ctx.send('POST', API.scan);
+  await ctx.send('POST', API.generate, {});
+  await ctx.deps.jobs.idle();
+  assert.deepEqual(order, ['scan', 'generate', 'faces']);
+});
+
+test('스캔이 취소되면 인물 자동 분석을 등록하지 않는다', async (t) => {
+  const ctx = await setup(t, [], true);
+  ctx.makeVideo('1-a.mp4', { size: '80x64' });
+  const before = ctx.deps.jobs.list().filter((job) => job.type === 'faces').length;
+  const scanJob = await ctx.send<Job>('POST', API.scan);
+  assert.equal(ctx.deps.jobs.cancel(scanJob.id), true);
+  await ctx.deps.jobs.idle();
+  const after = ctx.deps.jobs.list().filter((job) => job.type === 'faces').length;
+  assert.equal(after, before);
 });

@@ -30,9 +30,12 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
   };
   server.deps.settings.update({ frameCount: 20 });
   await post(API.folders, { path: server.videosDir });
-  for (const path of [API.scan, API.generate, API.analyzePeople]) await post(path, {});
+  // 기본값(autoAnalyzePeople: true)으로 스캔 후 인물 분석이 자동으로 이어진다.
+  for (const path of [API.scan, API.generate]) await post(path, {});
   await server.deps.jobs.idle();
-  for (const job of await server.get<Job[]>(API.jobs)) assert.equal(job.status, 'done', `${job.label}: ${job.error}`);
+  const initialJobs = await server.get<Job[]>(API.jobs);
+  assert.deepEqual(initialJobs.map((job) => job.type).sort(), ['faces', 'generate', 'scan']);
+  for (const job of initialJobs) assert.equal(job.status, 'done', `${job.label}: ${job.error}`);
 
   const browser = (page = await launchBrowser(server.root));
   const people = () => server.get<Person[]>(API.people);
@@ -238,6 +241,57 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
     await browser.click({ css: '.selection-bar button', text: '선택 끝내기' });
   });
 
+  await step('설정에서 자동 분석을 켜고 끄며, 인물 화면에서 직접 분석한다', async () => {
+    const faceJobCount = async () => (await server.get<Job[]>(API.jobs)).filter((job) => job.type === 'faces').length;
+    const waitFaces = (expected: number) =>
+      browser.waitFor(
+        `인물 분석 작업 ${expected}회 완료`,
+        async () => {
+          const jobs = (await server.get<Job[]>(API.jobs)).filter((job) => job.type === 'faces');
+          return jobs.length >= expected && jobs.every((job) => job.status === 'done');
+        },
+        30_000,
+      );
+
+    await browser.click({ css: '.topbar a', text: '설정' });
+    const autoToggle = '.settings input[name=autoAnalyzePeople]';
+    await browser.find({ css: autoToggle });
+    assert.equal(await browser.evaluate((sel: string) => document.querySelector<HTMLInputElement>(sel)?.checked, autoToggle), true);
+
+    const beforeAuto = await faceJobCount();
+    await makePeopleVideo(server, 'auto.mp4', [{ color: 'red' }]);
+    await browser.click({ css: '.topbar a', text: '영상' });
+    await browser.click({ css: '.toolbar button.primary', text: '스캔' });
+    await waitFaces(beforeAuto + 1);
+    assert.equal((await server.get<VideoPeople>(API.videoPeople(await videoId('auto.mp4')))).state, 'done');
+
+    await browser.click({ css: '.topbar a', text: '설정' });
+    await browser.click({ css: autoToggle });
+    await browser.click({ css: '.settings button', text: '설정 저장' });
+    await browser.find({ css: '[role=status]', text: '현재 저장된 설정입니다.' });
+    assert.equal(await browser.evaluate((sel: string) => document.querySelector<HTMLInputElement>(sel)?.checked, autoToggle), false);
+
+    await makePeopleVideo(server, 'manual.mp4', [{ color: 'green' }]);
+    await browser.click({ css: '.topbar a', text: '영상' });
+    await browser.click({ css: '.toolbar button.primary', text: '스캔' });
+    await browser.waitFor(
+      'manual.mp4 스캔 및 생성 완료',
+      async () => {
+        const items = (await server.get<VideoListResult>(API.videos)).items;
+        return items.find((item) => item.fileName === 'manual.mp4')?.assets?.sprite ? true : false;
+      },
+      30_000,
+    );
+    await server.deps.jobs.idle();
+    assert.equal(await faceJobCount(), beforeAuto + 1);
+    assert.equal((await server.get<VideoPeople>(API.videoPeople(await videoId('manual.mp4')))).state, 'none');
+
+    await browser.click({ css: '.topbar a', text: '인물' });
+    await browser.click({ css: '.people button.primary', text: '인물 분석' });
+    await waitFaces(beforeAuto + 2);
+    assert.equal((await server.get<VideoPeople>(API.videoPeople(await videoId('manual.mp4')))).state, 'done');
+  });
+
   await step('설정에서 얼굴 데이터를 모두 지우고 영상과 제외 목록은 남긴다', async () => {
     await browser.click({ css: '.topbar a', text: '설정' });
     const card = '.settings section:has(button.remove):last-child';
@@ -248,7 +302,7 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
     await browser.find({ css: `${card} .size`, text: '0 B' });
     assert.match((await asked()).join(), /이전 DB 백업까지 사라지며 되돌릴 수 없습니다/);
     assert.deepEqual([await people(), readdirSync(server.deps.paths.facesDir)], [[], []]);
-    assert.equal((await server.get<VideoListResult>(API.videos)).total, 7);
+    assert.equal((await server.get<VideoListResult>(API.videos)).total, 9);
     assert.equal((await server.get<VideoPeople>(API.videoPeople(await videoId('one.mp4')))).state, 'excluded');
     await browser.click({ css: '.topbar a', text: '인물' });
     await browser.find({ css: '.empty', text: '아직 찾은 인물이 없습니다.' });

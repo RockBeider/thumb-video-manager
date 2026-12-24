@@ -9,6 +9,7 @@ import { parseProbe } from './probe.ts';
 async function setup(t: TestContext) {
   const ctx = await createTestApp(t);
   const { app, deps, videosDir } = ctx;
+  deps.settings.update({ autoAnalyzePeople: false });
   const addFolder = (path: string) => app.inject({ method: 'POST', url: API.folders, payload: { path } });
   return {
     ...ctx,

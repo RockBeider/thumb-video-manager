@@ -31,7 +31,7 @@ test('그룹에 폴더와 영상을 지정하고, 일부를 제외하고, 그룹
     assert.ok(response.ok, `${path}: ${response.status}`);
   };
   await server.deps.jobs.idle();
-  server.deps.settings.update({ frameCount: 10 });
+  server.deps.settings.update({ frameCount: 10, autoAnalyzePeople: false });
   await post(API.folders, { path: videosDir });
   await post(API.scan, {});
   await post(API.generate, {});

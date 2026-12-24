@@ -17,7 +17,7 @@ type Ctx = Awaited<ReturnType<typeof createTestApp>>;
 async function setup(t: TestContext, make: (ctx: Ctx) => void, options: Omit<AppOptions, 'dataDir'> = {}, settings: Partial<Settings> = {}) {
   const ctx = await createTestApp(t, options);
   const { app, deps, videosDir } = ctx;
-  deps.settings.update({ frameCount: 12, tileSize: 80, ...settings });
+  deps.settings.update({ frameCount: 12, tileSize: 80, autoAnalyzePeople: false, ...settings });
   make(ctx);
   await app.inject({ method: 'POST', url: API.folders, payload: { path: videosDir } });
   const scan = async () => {

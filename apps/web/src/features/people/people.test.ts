@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Person, PersonTrack } from '@tvm/shared';
+import type { Job, Person, PersonTrack } from '@tvm/shared';
+import { mergeJobSnapshot } from '../../components/jobs.ts';
 import { filterChoices, personLabel } from '../../components/person.ts';
-import { byVideo, emptiedTracks, mergeOrder, mergeQuestion, spread, visiblePeople } from './logic.ts';
+import { byVideo, emptiedTracks, mergeOrder, mergeQuestion, spread, summarizeFacesJob, visiblePeople } from './logic.ts';
 
 const person = (id: number, patch: Partial<Person> = {}): Person => ({ id, name: null, confirmed: false, masked: false, videoCount: 1, faceCount: 10, cover: null, ...patch });
 const ids = (people: readonly Person[]) => people.map(({ id }) => id);
@@ -44,4 +45,27 @@ test('얼굴을 고르게 뽑고, 등장을 영상별로 모으고, 비게 되�
   const tracks = [track(1, 7, [1, 2]), track(2, 8, [3]), track(3, 7, [4])];
   assert.deepEqual(byVideo(tracks).map(({ video, tracks: list }) => [video.id, list.map(({ id }) => id)]), [[7, [1, 3]], [8, [2]]]);
   assert.deepEqual(emptiedTracks(tracks, new Set([1, 3])).map(({ id }) => id), [2]);
+});
+
+test('인물 분석 작업 상태를 요약하고 오래된 스냅샷의 상태 역행을 막는다', () => {
+  const job = (id: string, patch: Partial<Job> = {}): Job => ({
+    id, type: 'faces', label: '인물 분석', status: 'done', processed: 0, total: 0, message: null, error: null, createdAt: 0, finishedAt: 1, ...patch,
+  });
+  const running = job('run', { status: 'running', finishedAt: null });
+  const queued = job('q', { status: 'queued', finishedAt: null });
+  const failed = job('fail', { status: 'failed', error: '모델 오류' });
+  const partial = job('part', { message: '분석 1, 실패 1, 인물 1명 (a.mp4: 오류)' });
+
+  assert.equal(summarizeFacesJob([running]).active?.id, 'run');
+  assert.equal(summarizeFacesJob([queued]).active?.id, 'q');
+  assert.deepEqual(summarizeFacesJob([job('ok', { message: '분석 1, 실패 0, 인물 1명' })]), { active: null, problem: null });
+  assert.deepEqual(summarizeFacesJob([failed]).problem, null, '작업 표시줄이 맨 앞 실패를 이미 보여준다');
+  assert.deepEqual(summarizeFacesJob([running, failed]).problem, { id: 'fail', text: '인물 분석 실패: 모델 오류' });
+  assert.deepEqual(summarizeFacesJob([partial]).problem, { id: 'part', text: '인물 분석: 분석 1, 실패 1, 인물 1명 (a.mp4: 오류)' });
+
+  // SSE로 완료가 먼저 도착한 뒤 늦은 queued 응답이 들어와도 완료 상태를 유지한다.
+  const done = job('fast', { status: 'done', finishedAt: 10 });
+  const stale = job('fast', { status: 'queued', finishedAt: null });
+  assert.equal(mergeJobSnapshot([done], stale)[0]!.status, 'done');
+  assert.equal(mergeJobSnapshot([stale], done)[0]!.status, 'done');
 });

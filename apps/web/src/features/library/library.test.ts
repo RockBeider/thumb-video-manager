@@ -102,6 +102,10 @@ test('작업 표시줄에 나오지 않는 실패를 알린다', () => {
   assert.deepEqual(summarizeJobs([failedScan]).problems, [], '작업 표시줄이 이미 보여준다');
   assert.equal(summarizeJobs([job('g', { message: '완료 2, 실패 1 (a.mp4: 오류)' })]).problems.length, 1);
   assert.equal(summarizeJobs([job('new', { message: '완료 1, 실패 0' }), job('old', { message: '완료 0, 실패 1 (a)' })]).problems.length, 0);
+  const failedGenerate = job('gen-fail', { status: 'failed', error: 'ffmpeg 없음' });
+  const latestFaces = job('faces', { type: 'faces', status: 'done', finishedAt: 2 });
+  assert.deepEqual(summarizeJobs([latestFaces, failedGenerate]).problems, [{ id: 'gen-fail', text: 'gen-fail 실패: ffmpeg 없음' }]);
+  assert.deepEqual(summarizeJobs([failedGenerate]).problems, [], '작업 표시줄이 이미 보여준다');
 });
 
 test('이어서 나온 얼굴을 한 구간으로 묶는다', () => {

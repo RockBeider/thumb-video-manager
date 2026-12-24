@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { API, type SuggestionKind } from '@tvm/shared';
-import type { RegisterModule } from '../../core/contracts.ts';
+import type { AppDeps, PeopleAnalyzer, PeopleAnalyzeOptions, RegisterModule } from '../../core/contracts.ts';
 import { HttpError } from '../../core/errors.ts';
 import { groupIdSchema } from '../../core/groups.ts';
 import { analyzePeople, type AnalyzeOptions } from './analyze.ts';
@@ -11,16 +11,51 @@ import { createFaceStore } from './store.ts';
 
 export { createFaceEngine } from './engine.ts';
 
+export function createPeopleAnalyzer(deps: Omit<AppDeps, 'people'>): PeopleAnalyzer {
+  const store = createFaceStore(deps);
+  let started = 0;
+  const enqueue = (options: PeopleAnalyzeOptions = {}) => {
+    const { videoIds, groupId, force = false } = options;
+    const ids = videoIds && [...new Set(videoIds)].sort((a, b) => a - b);
+    // 이미 실행 중인 작업은 대상을 정한 뒤라 새로 스캔한 영상을 놓친다. 그래서 대기 중인 작업하고만 합친다.
+    const key = `faces:${ids?.join() ?? 'all'}:${groupId ?? ''}:${force}:${started}`;
+    return deps.jobs.enqueue(
+      'faces',
+      `인물 분석${ids ? ` (영상 ${ids.length}개)` : ''}`,
+      (ctx) => {
+        started++;
+        return analyzePeople(deps, store, { videoIds: ids, groupId, force }, ctx);
+      },
+      key,
+    );
+  };
+  return {
+    enqueue,
+    enqueueAfterScan(changedIds) {
+      if (!changedIds.length) return null;
+      const found = deps.db
+        .prepare(
+          `SELECT 1 FROM videos
+           WHERE status = 'ok'
+             AND id IN (SELECT value FROM json_each(?))
+             AND id NOT IN (SELECT video_id FROM face_excluded_videos)
+           LIMIT 1`,
+        )
+        .get(JSON.stringify(changedIds));
+      return found ? enqueue() : null;
+    },
+  };
+}
+
 const idParams = { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] } as const;
 const videoIdList = { type: 'array', items: { type: 'integer' } } as const;
 const someIds = { ...videoIdList, minItems: 1 } as const;
 type IdParams = { Params: { id: number } };
 
 export const registerPeople: RegisterModule = (app, deps) => {
-  const { db, jobs, paths } = deps;
+  const { db, paths } = deps;
   const store = createFaceStore(deps);
 
-  let started = 0;
   app.post<{ Body: AnalyzeOptions | null }>(
     API.analyzePeople,
     {
@@ -28,21 +63,7 @@ export const registerPeople: RegisterModule = (app, deps) => {
         body: { type: ['object', 'null'], properties: { videoIds: videoIdList, groupId: groupIdSchema, force: { type: 'boolean' } } },
       },
     },
-    (request) => {
-      const { videoIds, groupId, force = false } = request.body ?? {};
-      const ids = videoIds && [...new Set(videoIds)].sort((a, b) => a - b);
-      // 이미 실행 중인 작업은 대상을 정한 뒤라 새로 스캔한 영상을 놓친다. 그래서 대기 중인 작업하고만 합친다.
-      const key = `faces:${ids?.join() ?? 'all'}:${groupId ?? ''}:${force}:${started}`;
-      return jobs.enqueue(
-        'faces',
-        `인물 분석${ids ? ` (영상 ${ids.length}개)` : ''}`,
-        (ctx) => {
-          started++;
-          return analyzePeople(deps, store, { videoIds: ids, groupId, force }, ctx);
-        },
-        key,
-      );
-    },
+    (request) => deps.people.enqueue(request.body ?? {}),
   );
 
   app.get(API.people, () => listPeople(deps));

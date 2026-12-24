@@ -143,6 +143,7 @@ function Editor({ saved }: { saved: Settings }) {
         patch.videoExtensions = String(data.get('videoExtensions')).split(/[,\s]+/).filter(Boolean);
         patch.ffmpegPath = String(data.get('ffmpegPath'));
         patch.ffprobePath = String(data.get('ffprobePath'));
+        patch.autoAnalyzePeople = data.has('autoAnalyzePeople');
         save.mutate(patch);
       }}>
       <section>
@@ -160,6 +161,17 @@ function Editor({ saved }: { saved: Settings }) {
           <input required name="videoExtensions" disabled={busy} defaultValue={saved.videoExtensions.join(', ')} />
           <small>쉼표 또는 공백으로 구분하세요.</small>
         </label>
+        <h2 className="divider">인물 분석</h2>
+        <div className="checkbox-field">
+          <label className="checkbox">
+            <input type="checkbox" name="autoAnalyzePeople" disabled={busy} defaultChecked={saved.autoAnalyzePeople} />
+            스캔 후 인물 자동 분석
+          </label>
+          <small>
+            스캔으로 새 영상이나 바뀐 영상을 찾으면 썸네일 생성 뒤에 인물 분석을 자동으로 실행합니다.
+            영상 하나에 10여 초가 걸리며, 처음 실행할 때 얼굴 인식 모델(약 49MB)을 내려받습니다.
+          </small>
+        </div>
         <h2 className="divider">실행 파일</h2>
         <p>경로를 비워 두면 자동으로 찾습니다.</p>
         {(['ffmpegPath', 'ffprobePath'] as const).map((key) => (

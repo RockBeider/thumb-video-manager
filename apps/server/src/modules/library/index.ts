@@ -71,7 +71,17 @@ export const registerLibrary: RegisterModule = (app, deps) => {
       if (!targets.length) throw new HttpError(folderId === undefined ? 400 : 404, '스캔할 폴더가 없습니다.');
       const label = targets.length === 1 ? `스캔: ${targets[0]!.path}` : `전체 스캔 (폴더 ${targets.length}개)`;
       const ids = targets.map((f) => f.id);
-      return jobs.enqueue('scan', label, async (ctx) => void (await scanFolders(deps, ids, ctx)), `scan:${folderId ?? 'all'}`);
+      return jobs.enqueue(
+        'scan',
+        label,
+        async (ctx) => {
+          const summary = await scanFolders(deps, ids, ctx);
+          if (deps.settings.get().autoAnalyzePeople && !ctx.signal.aborted && summary.changedIds.length > 0) {
+            deps.people.enqueueAfterScan(summary.changedIds);
+          }
+        },
+        `scan:${folderId ?? 'all'}`,
+      );
     },
   );
 

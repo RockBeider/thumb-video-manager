@@ -18,16 +18,20 @@ test('설정의 타입, 범위, 알 수 없는 키와 잘못된 실행 파일은
     { ffmpegConcurrency: 17 }, { similarityThreshold: 0.49 }, { similarityThreshold: 1.01 },
     { videoExtensions: ['*'] }, { videoExtensions: [1] }, { videoExtensions: [] },
     { ffmpegPath: false }, { ffprobePath: join(videosDir, 'ffprobe.exe') }, { tileSize: 90, ffmpegPath: fake },
+    { autoAnalyzePeople: 'true' }, { autoAnalyzePeople: 1 }, { autoAnalyzePeople: null },
   ]) assert.equal((await patch(invalid)).statusCode, 400, JSON.stringify(invalid));
   assert.deepEqual((await app.inject(API.settings)).json(), DEFAULT_SETTINGS);
   const saved = await patch({
     ffmpegPath: deps.ffmpeg.locate('ffmpeg') ?? '', ffprobePath: deps.ffmpeg.locate('ffprobe') ?? '',
     videoExtensions: [' MP4 ', '.mKv', '.mp4'], frameCount: 10, tileSize: 480,
-    ffmpegConcurrency: 16, similarityThreshold: 0.5,
+    ffmpegConcurrency: 16, similarityThreshold: 0.5, autoAnalyzePeople: false,
   });
   assert.equal(saved.statusCode, 200, saved.body);
   assert.deepEqual(saved.json().videoExtensions, ['.mp4', '.mkv']);
-  assert.equal((await patch({ ffmpegPath: '', ffprobePath: '' })).statusCode, 200);
+  assert.equal(saved.json().autoAnalyzePeople, false);
+  const restored = await patch({ ffmpegPath: '', ffprobePath: '', autoAnalyzePeople: true });
+  assert.equal(restored.statusCode, 200);
+  assert.equal(restored.json().autoAnalyzePeople, true);
 });
 
 test('상태는 두 도구의 버전과 생성물 합계만 표시한다', async (t) => {

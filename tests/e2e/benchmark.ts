@@ -37,6 +37,7 @@ const COPIES: [name: string, args: string[]][] = [
 async function openWorkspace(keepDir?: string) {
   const root = mkdtempSync(join(realpathSync.native(tmpdir()), 'tvm-bench-'));
   const { app, deps } = await createApp({ dataDir: keepDir ?? join(root, 'data') });
+  deps.settings.update({ autoAnalyzePeople: false });
   // 실제 영상을 다루므로 파일을 옮기거나 여는 요청은 모두 막는다.
   app.addHook('onRequest', async ({ url }) => {
     if (url === API.trash || /\/(open|reveal)$/.test(url)) throw new HttpError(403, '측정 중에는 쓸 수 없습니다.');

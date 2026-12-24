@@ -22,7 +22,9 @@ export function summarizeJobs(jobs: Job[]): LibraryJobs {
   if (scan?.status === 'failed' && scan !== jobs[0]) problems.push({ id: scan.id, text: `${scan.label} 실패: ${scan.error}` });
 
   const generate = jobs.find((job) => job.type === 'generate' && job.finishedAt !== null);
-  if (generate?.status === 'done' && hasFailures(generate)) {
+  if (generate?.status === 'failed' && generate !== jobs[0]) {
+    problems.push({ id: generate.id, text: `${generate.label} 실패: ${generate.error}` });
+  } else if (generate?.status === 'done' && hasFailures(generate)) {
     problems.push({ id: generate.id, text: `${generate.label}: ${generate.message}` });
   }
   return { scanning: active('scan'), generating: active('generate'), problems };

@@ -81,6 +81,8 @@ export const api = {
     request<DuplicateListResult>(withQuery(API.duplicates, query)),
   ignoreDuplicate: (groupId: number) => send<{ ok: true }>('POST', API.ignoreDuplicate(groupId)),
 
+  analyzePeople: (options: { videoIds?: number[]; groupId?: GroupFilter; force?: boolean } = {}) =>
+    send<Job>('POST', API.analyzePeople, options),
   people: () => request<Person[]>(API.people),
   person: (id: number) => request<PersonDetail>(API.person(id)),
   updatePerson: (id: number, patch: { name?: string | null; coverFaceId?: number }) => send<Person>('PATCH', API.person(id), patch),

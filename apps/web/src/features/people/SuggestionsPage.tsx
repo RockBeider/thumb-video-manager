@@ -8,6 +8,7 @@ import { FaceTile } from '../../components/FaceTile.tsx';
 import { personLabel } from '../../components/person.ts';
 import { mergeOrder, mergeQuestion, SUGGESTION_COUNT } from './logic.ts';
 import { ErrorMessage, MaskedBadge } from './parts.tsx';
+import { PersonVideos } from './PersonVideos.tsx';
 
 const KINDS: [SuggestionKind, string, string][] = [
   ['bare', '얼굴이 보이는 쌍', '한쪽이라도 마스크를 벗은 쌍입니다.'],
@@ -83,6 +84,7 @@ export function SuggestionsPage() {
                     <MaskedBadge person={person} />
                   </div>
                   <div className="faces">{faces.map((face) => <FaceTile key={face.id} face={face} size={88} />)}</div>
+                  <PersonVideos person={person} />
                 </div>
               ))}
               <div className="row answers">

@@ -42,6 +42,13 @@
 .people ol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .people .suggestion { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
 .people .side { display: grid; align-content: start; gap: 8px; }
+.people .person-videos { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 8px; }
+.people .person-videos ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; width: 100%; }
+.people .person-videos li { min-width: 0; }
+.people .person-videos li > * { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; color: var(--text); font-size: 13px; text-decoration: none; }
+.people .person-videos li > a:hover { color: var(--accent); }
+.people .person-videos .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.people .person-videos .waiting { opacity: 0.25; }
 .people .answers { grid-column: 1 / -1; }
 .people .answers .count { margin-left: auto; }
 

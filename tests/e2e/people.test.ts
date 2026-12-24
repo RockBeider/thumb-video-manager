@@ -112,9 +112,37 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
   });
 
   await step('제안에서 건너뛰고, 다른 사람과 같은 사람을 고른다', async () => {
+    // 접히는 개수를 넘기도록 빨강을 나머지 영상에도 잠시 지정한다.
+    const tagged = await Promise.all(['four.mp4', 'mask-one.mp4', 'mask-two.mp4', 'nobody.mp4'].map(videoId));
+    for (const id of tagged) await post(API.videoPeople(id), { personId: red.id });
     await browser.click({ css: '.people a.button', text: '합치기 제안 2쌍' });
     await browser.find({ css: '.suggestion .side', text: '빨강' });
     assert.equal(await browser.evaluate(() => document.querySelectorAll('.suggestion .side:first-child .face').length), 6);
+    const sides = () =>
+      browser.evaluate(() =>
+        Object.fromEntries([...document.querySelectorAll('.suggestion .side')].map((side) => [
+          side.querySelector('a')!.textContent === '빨강' ? 'red' : 'other',
+          [...side.querySelectorAll('.person-videos .name')].map((el) => el.textContent),
+        ])),
+      );
+    const all = ['four.mp4', 'mask-one.mp4', 'mask-two.mp4', 'nobody.mp4', 'one.mp4', 'three.mp4', 'two.mp4'];
+    await browser.find({ css: '.person-videos button', text: '영상 7개 모두 보기' });
+    await browser.waitFor('상대 인물의 영상', async () => (await sides()).other?.length === 1);
+    assert.deepEqual(await sides(), { red: all.slice(0, 6), other: ['four.mp4'] });
+    assert.deepEqual(
+      await browser.evaluate(() => {
+        const link = [...document.querySelectorAll<HTMLAnchorElement>('.person-videos a')].find((el) => el.innerText.includes('four.mp4'))!;
+        return [link.getAttribute('href'), link.target, link.querySelectorAll('img').length];
+      }),
+      [`/?video=${tagged[0]}`, '_blank', 1],
+    );
+    await browser.click({ css: '.person-videos button', text: '영상 7개 모두 보기' });
+    await browser.waitFor('펼친 영상', async () => (await sides()).red?.length === 7);
+    assert.deepEqual((await sides()).red, all);
+    await browser.click({ css: '.person-videos button', text: '영상 접기' });
+    await browser.waitFor('접은 영상', async () => (await sides()).red?.length === 6);
+    for (const id of tagged) assert.ok((await fetch(server.url + API.videoPerson(id, red.id), { method: 'DELETE' })).ok);
+
     await browser.click({ css: '.answers button', text: '건너뛰기' });
     await browser.click({ css: 'button', text: '건너뛴 제안 다시 보기' });
     await browser.click({ css: '.answers button', text: '다른 사람' });

@@ -1,0 +1,55 @@
+.people { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 1240px; margin: 8px auto 40px; }
+.people h1 { margin: 0; font-size: 24px; overflow-wrap: anywhere; }
+.people h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.people p, .people ul, .people ol { margin: 0; }
+.people ul, .people ol { padding: 0; list-style: none; }
+.people a { color: var(--accent); }
+.people .hint, .people .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.people .count { white-space: nowrap; }
+.people .error { color: var(--danger); overflow-wrap: anywhere; }
+.people .empty { display: grid; justify-items: center; gap: 12px; padding: 48px 16px; text-align: center; }
+.people button, .people .button { white-space: nowrap; }
+.people .button { padding: 5px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); text-decoration: none; }
+.people button:hover:enabled, .people .button:hover { border-color: var(--accent); }
+.people button.primary, .people .row button[aria-pressed='true'] { background: var(--accent); color: var(--surface); border-color: var(--accent); }
+.people .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.people .row > h1 { flex: 0 1 auto; }
+.people .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; flex: 1; min-width: 200px; }
+.people .badge { padding: 0 7px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.people label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.people .filters { gap: 10px 20px; }
+
+.people .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; }
+/* 화면 밖 카드의 얼굴 시트는 받지 않는다. */
+.people .cards li { content-visibility: auto; contain-intrinsic-size: auto 176px; }
+.people .cards :is(a, button) { display: grid; justify-items: center; align-content: start; gap: 4px; width: 100%; height: 100%; min-height: 176px; padding: 12px 8px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; text-decoration: none; }
+.people .cards :is(a, button):hover { border-color: var(--accent); }
+.people .cards strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.people .cards .unnamed { color: var(--muted); font-weight: 400; }
+
+.people .notice { padding: 8px 12px; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); }
+.people .edit-bar { position: sticky; top: 50px; z-index: 5; min-height: 52px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.people .edit-bar:has(strong) { border-color: var(--accent); }
+.people .end { margin-left: auto; }
+.people section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; content-visibility: auto; contain-intrinsic-size: auto 220px; }
+.people section.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.people section label { flex: 1; min-width: 0; }
+.people .file { min-width: 0; overflow-wrap: anywhere; }
+.people .faces { display: flex; flex-wrap: wrap; gap: 6px; }
+.people .face-button { display: grid; justify-items: center; padding: 3px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.people .face-button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+
+.people ol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.people .suggestion { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.people .side { display: grid; align-content: start; gap: 8px; }
+.people .answers { grid-column: 1 / -1; }
+.people .answers .count { margin-left: auto; }
+
+.people .picker { width: min(860px, calc(100vw - 32px)); height: min(720px, calc(100dvh - 32px)); padding: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }
+.people .picker[open] { display: grid; grid-template-rows: auto auto; align-content: start; gap: 12px; overflow-y: auto; }
+.people .picker h2 { flex: 1; }
+.people .picker::backdrop { background: rgb(0 0 0 / 0.5); }
+
+@media (max-width: 700px) {
+  .people .suggestion { grid-template-columns: minmax(0, 1fr); }
+}

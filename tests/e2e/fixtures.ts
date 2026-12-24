@@ -3,17 +3,17 @@ import { readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { createApp } from '../../apps/server/src/app.ts';
+import { createApp, type AppOptions } from '../../apps/server/src/app.ts';
 
 export const ENCODE = ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p'];
 
 /** 임시 폴더에 서버를 띄운다. 실제 데이터 폴더와 영상은 쓰지 않는다. */
-export async function startServer() {
+export async function startServer(overrides: AppOptions['overrides'] = {}) {
   // 휴지통 기능은 연결 경로와 짧은 이름을 받지 않으므로 실제 경로를 쓴다.
   const root = mkdtempSync(join(realpathSync.native(tmpdir()), 'tvm-e2e-'));
   const videosDir = join(root, 'videos');
   mkdirSync(videosDir);
-  const { app, deps } = await createApp({ dataDir: join(root, 'data') });
+  const { app, deps } = await createApp({ dataDir: join(root, 'data'), overrides });
   await app.listen({ host: '127.0.0.1', port: 0 });
   const url = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
 

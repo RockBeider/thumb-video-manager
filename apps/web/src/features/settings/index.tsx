@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Settings } from '@tvm/shared';
 import { api } from '../../api/client.ts';
-import { queryKeys } from '../../api/queries.ts';
+import { invalidatePeople, queryKeys } from '../../api/queries.ts';
 import { formatBytes } from '../../components/format.ts';
 import './settings.css';
 
@@ -21,7 +21,7 @@ function Folders() {
     },
     onSuccess: async (_, value) => {
       if (typeof value === 'string') setPath('');
-      await Promise.all([queryKeys.folders, queryKeys.folderTree, queryKeys.groups, queryKeys.videos, queryKeys.duplicates]
+      await Promise.all([queryKeys.folders, queryKeys.folderTree, queryKeys.groups, queryKeys.videos, queryKeys.duplicates, queryKeys.people, queryKeys.status]
         .map((queryKey) => client.invalidateQueries({ queryKey })));
     },
   });
@@ -86,6 +86,29 @@ function Status() {
           <small>데이터 폴더 · {data.dataDir}</small>
         </div>
       </>}
+    </section>
+  );
+}
+
+function FaceData() {
+  const client = useQueryClient();
+  const status = useQuery({ queryKey: queryKeys.status, queryFn: api.status });
+  const remove = useMutation({ mutationFn: api.deletePeopleData, onSuccess: () => invalidatePeople(client) });
+  const bytes = status.data?.faceBytes;
+  return (
+    <section>
+      <h2>얼굴 데이터</h2>
+      <p>영상에서 찾은 얼굴 이미지와 특징값입니다. 이 PC에만 저장합니다.</p>
+      <div className="row">
+        <b className="size">{bytes === undefined ? '-' : formatBytes(bytes)}</b>
+        <button className="remove" disabled={!bytes || remove.isPending} onClick={() => {
+          if (window.confirm('얼굴 데이터를 모두 지울까요?\n인물, 지은 이름, 얼굴 이미지와 얼굴이 든 이전 DB 백업까지 사라지며 되돌릴 수 없습니다.\n원본 영상과 커버, 그룹, 분석 제외 목록은 그대로 남습니다.')) {
+            remove.mutate();
+          }
+        }}>{remove.isPending ? '지우는 중' : '전체 삭제'}</button>
+      </div>
+      {remove.isSuccess && <p role="status">얼굴 데이터를 모두 지웠습니다.</p>}
+      <ErrorMessage error={remove.error} />
     </section>
   );
 }
@@ -169,7 +192,7 @@ export function SettingsPage() {
       <div className="columns">
         {settings.data ? <Editor key={JSON.stringify(settings.data)} saved={settings.data} /> :
           settings.isPending ? <p>설정을 불러오는 중입니다.</p> : <ErrorMessage error={settings.error} />}
-        <div className="stack"><Folders /><Status /></div>
+        <div className="stack"><Folders /><Status /><FaceData /></div>
       </div>
     </div>
   );

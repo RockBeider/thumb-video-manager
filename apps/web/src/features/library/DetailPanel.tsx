@@ -7,9 +7,11 @@ import { formatBytes, formatDuration } from '../../components/format.ts';
 import { VideoThumb } from '../../components/VideoThumb.tsx';
 import { CoverEditor } from './CoverEditor.tsx';
 import { hasFailures } from './jobs.ts';
+import { nearestTile } from './layout.ts';
 import { detailKey } from './useVideoPages.ts';
 import { VideoGroups } from './VideoGroups.tsx';
 import { problemOf } from './VideoGrid.tsx';
+import { VideoPeople } from './VideoPeople.tsx';
 
 /** library.css의 기준 너비와 같아야 한다. */
 const narrowQuery = window.matchMedia('(max-width: 900px)');
@@ -82,9 +84,14 @@ function Detail({ video }: { video: VideoItem }) {
   const problem = problemOf(video);
   const missing = video.status === 'missing';
   const launch = useMutation({ mutationFn: (action: 'open' | 'reveal') => (action === 'open' ? api.openVideo(video.id) : api.revealVideo(video.id)) });
+  const preview = useRef<HTMLDivElement>(null);
+  const [timeSec, setTimeSec] = useState<number | null>(null);
+  const sprite = video.assets?.sprite;
   return (
     <>
-      <VideoThumb video={video} />
+      <div className="preview" ref={preview}>
+        <VideoThumb video={video} pinnedTile={sprite && timeSec !== null ? nearestTile(sprite.timesSec, timeSec) : null} />
+      </div>
       {problem && <p className="error">{problem}</p>}
       <div className="actions">
         <button className="primary" disabled={missing || launch.isPending} onClick={() => launch.mutate('open')}>
@@ -99,6 +106,14 @@ function Detail({ video }: { video: VideoItem }) {
           {launch.error.message}
         </p>
       )}
+      <VideoPeople
+        video={video}
+        timeSec={timeSec}
+        onTime={(time) => {
+          setTimeSec(time);
+          if (time !== null) preview.current!.scrollIntoView({ block: 'nearest' });
+        }}
+      />
       <VideoGroups videoId={video.id} />
       <CoverEditor
         video={video}

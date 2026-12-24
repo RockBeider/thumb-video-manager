@@ -79,10 +79,11 @@ async function folderBytes(dir: string): Promise<number> {
   return total;
 }
 
-export async function systemStatus({ ffmpeg: runner, paths }: CoreDeps): Promise<SystemStatus> {
+export async function systemStatus({ db, ffmpeg: runner, paths }: CoreDeps): Promise<SystemStatus> {
   const [ffmpeg, ffprobe, covers, sprites, faces] = await Promise.all([
     describe(runner, 'ffmpeg'), describe(runner, 'ffprobe'),
     folderBytes(paths.coversDir), folderBytes(paths.spritesDir), folderBytes(paths.facesDir),
   ]);
-  return { ffmpeg, ffprobe, dataDir: paths.dataDir, cacheBytes: covers + sprites + faces };
+  const { features } = db.prepare('SELECT COALESCE(SUM(LENGTH(embedding)), 0) AS features FROM faces').get() as { features: number };
+  return { ffmpeg, ffprobe, dataDir: paths.dataDir, cacheBytes: covers + sprites, faceBytes: faces + features };
 }

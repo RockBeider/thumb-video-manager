@@ -1,10 +1,11 @@
-import type { FaceRef, FaceScanState, Person, PersonDetail, VideoPeople } from '@tvm/shared';
+import type { FaceRef, FaceScanState, Person, PersonDetail, SuggestionKind, SuggestionListResult, VideoPeople } from '@tvm/shared';
 import type { AppDeps } from '../../core/contracts.ts';
-import { transaction } from '../../core/db.ts';
+import { removeFaceBackups, transaction } from '../../core/db.ts';
 import { HttpError } from '../../core/errors.ts';
 import { removeEmptyPeople, removeOrphanSheets } from '../../core/faces.ts';
 import { removeImage } from '../../core/image-files.ts';
 import type { FaceStore } from './store.ts';
+import { findSimilarPeople } from './suggest.ts';
 
 const FACE_COLUMNS = 'f.id, f.video_id, f.time_sec, f.tile, s.scanned_at';
 const VISIBLE_FACES = 'faces f JOIN face_tracks t ON t.id = f.track_id JOIN face_scans s ON s.video_id = f.video_id';
@@ -27,7 +28,8 @@ export function listPeople({ db }: Pick<AppDeps, 'db'>, ids?: readonly number[])
          FROM ${VISIBLE_FACES} JOIN people p ON p.id = t.person_id
          WHERE f.excluded = 0 ${ids ? 'AND t.person_id IN (SELECT value FROM json_each(?))' : ''}
        )
-       SELECT r.*, p.name, p.confirmed, (SELECT COUNT(DISTINCT video_id) FROM face_tracks WHERE person_id = p.id) AS video_count
+       SELECT r.*, p.name, p.confirmed, (SELECT COUNT(DISTINCT video_id) FROM face_tracks WHERE person_id = p.id) AS video_count,
+         (SELECT MIN(masked) FROM face_tracks WHERE person_id = p.id) AS masked
        FROM ranked r JOIN people p ON p.id = r.person_id WHERE r.rank = 1
        ORDER BY video_count DESC, r.face_count DESC, p.id`,
     )
@@ -36,15 +38,21 @@ export function listPeople({ db }: Pick<AppDeps, 'db'>, ids?: readonly number[])
       id: row.person_id as number,
       name: row.name as string | null,
       confirmed: row.confirmed === 1,
+      masked: row.masked === 1,
       videoCount: row.video_count as number,
       faceCount: row.face_count as number,
       cover: toFace(row),
     }));
 }
 
-export function getPerson({ db, videos }: Pick<AppDeps, 'db' | 'videos'>, id: number): PersonDetail {
-  const [person] = listPeople({ db }, [id]);
+export function readPerson(deps: Pick<AppDeps, 'db'>, id: number): Person {
+  const [person] = listPeople(deps, [id]);
   if (!person) throw new HttpError(404, '인물을 찾을 수 없습니다.');
+  return person;
+}
+
+export function getPerson({ db, videos }: Pick<AppDeps, 'db' | 'videos'>, id: number): PersonDetail {
+  const person = readPerson({ db }, id);
   const rows = db
     .prepare(`SELECT ${FACE_COLUMNS}, f.track_id FROM ${VISIBLE_FACES} WHERE t.person_id = ? AND f.excluded = 0 ORDER BY f.video_id, f.track_id, f.time_sec, f.id`)
     .all(id);
@@ -53,6 +61,32 @@ export function getPerson({ db, videos }: Pick<AppDeps, 'db' | 'videos'>, id: nu
   return {
     ...person,
     tracks: [...byTrack].map(([trackId, faces]) => ({ id: trackId, video: items.get(faces[0]!.video_id as number)!, faces: faces.map(toFace) })),
+  };
+}
+
+/** 제안에서 비교하도록 인물마다 보여줄 얼굴 수 */
+const SUGGESTION_FACES = 6;
+
+export function listSuggestions({ db, faces }: Pick<AppDeps, 'db' | 'faces'>, kind: SuggestionKind, limit: number): SuggestionListResult {
+  const found = findSimilarPeople(db, faces.algo);
+  const pairs = found[kind].slice(0, limit);
+  const ids = JSON.stringify([...new Set(pairs.flatMap(({ a, b }) => [a, b]))]);
+  // 한 영상의 비슷한 얼굴만 나오지 않도록 영상과 시각 순서로 늘어놓고 고르게 뽑는다.
+  const rows = db
+    .prepare(
+      `WITH ordered AS (
+         SELECT ${FACE_COLUMNS}, t.person_id, COUNT(*) OVER (PARTITION BY t.person_id) AS total,
+           ROW_NUMBER() OVER (PARTITION BY t.person_id ORDER BY f.video_id, f.time_sec, f.id) - 1 AS position
+         FROM ${VISIBLE_FACES} WHERE f.excluded = 0 AND t.person_id IN (SELECT value FROM json_each(?))
+       )
+       SELECT * FROM ordered WHERE position = 0 OR position * ${SUGGESTION_FACES} / total > (position - 1) * ${SUGGESTION_FACES} / total ORDER BY person_id, position`,
+    )
+    .all(ids);
+  const facesOf = Map.groupBy(rows, (row) => row.person_id as number);
+  const people = new Map(listPeople({ db }, JSON.parse(ids) as number[]).map((person) => [person.id, { person, faces: (facesOf.get(person.id) ?? []).map(toFace) }]));
+  return {
+    items: pairs.map(({ a, b, similarity }) => ({ similarity, pair: [people.get(a)!, people.get(b)!] })),
+    totals: { bare: found.bare.length, masked: found.masked.length },
   };
 }
 
@@ -92,7 +126,7 @@ export async function setExclusions({ db, paths }: AppDeps, store: FaceStore, vi
   return changed;
 }
 
-/** 모든 얼굴 데이터를 지운다. 분석 제외 목록은 얼굴 정보가 아니므로 남긴다. */
+/** 이전 버전의 DB 백업까지 모든 얼굴 데이터를 지운다. 분석 제외 목록은 얼굴 정보가 아니므로 남긴다. */
 export async function deleteFaceData(deps: AppDeps): Promise<void> {
   const { db, jobs } = deps;
   if (jobs.list().some((job) => job.type === 'faces' && (job.status === 'running' || job.status === 'queued'))) {
@@ -104,4 +138,5 @@ export async function deleteFaceData(deps: AppDeps): Promise<void> {
   await removeOrphanSheets(deps);
   // 지운 내용이 DB 파일의 빈 공간과 WAL에 남지 않게 한다.
   db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);');
+  removeFaceBackups(deps.paths.dbFile);
 }

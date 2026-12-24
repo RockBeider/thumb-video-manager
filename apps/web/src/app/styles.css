@@ -39,3 +39,6 @@ button:disabled { opacity: 0.5; cursor: default; }
 .thumb-tile { background-repeat: no-repeat; }
 .thumb-progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); }
 .thumb-time { position: absolute; right: 6px; bottom: 6px; padding: 0 5px; border-radius: 3px; background: rgb(0 0 0 / 0.75); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.face { display: block; flex: none; overflow: hidden; border-radius: 4px; background: #000; }
+.face > span { display: block; transform-origin: 0 0; background-repeat: no-repeat; }

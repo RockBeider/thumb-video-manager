@@ -5,6 +5,7 @@ import type { RegisterModule } from '../../core/contracts.ts';
 import { HttpError } from '../../core/errors.ts';
 import { removeEmptyPeople, removeOrphanSheets } from '../../core/faces.ts';
 import { excludedFilter, groupFilter, groupIdSchema } from '../../core/groups.ts';
+import { personFilter } from '../../core/people.ts';
 import { containsPath } from '../../core/paths.ts';
 import { VIDEO_SELECT, toVideoItem } from '../../core/videos.ts';
 import { scanFolders } from './scan.ts';
@@ -85,6 +86,7 @@ export const registerLibrary: RegisterModule = (app, deps) => {
             folderId: { type: 'integer' },
             groupId: groupIdSchema,
             excludedFrom: { type: 'integer' },
+            personId: { type: 'integer' },
             status: { enum: ['ok', 'error', 'missing'] },
             sort: { enum: Object.keys(SORT_COLUMNS), default: 'addedAt' },
             order: { enum: ['asc', 'desc'], default: 'desc' },
@@ -95,7 +97,7 @@ export const registerLibrary: RegisterModule = (app, deps) => {
       },
     },
     (request): VideoListResult => {
-      const { search, folderId, groupId, excludedFrom, status, sort = 'addedAt', order = 'desc', offset = 0, limit = 100 } = request.query;
+      const { search, folderId, groupId, excludedFrom, personId, status, sort = 'addedAt', order = 'desc', offset = 0, limit = 100 } = request.query;
       const where: string[] = [];
       const params: (string | number)[] = [];
       for (const word of search?.split(/\s+/).filter(Boolean) ?? []) {
@@ -109,6 +111,7 @@ export const registerLibrary: RegisterModule = (app, deps) => {
       for (const filter of [
         groupId !== undefined && groupFilter(groupId),
         excludedFrom !== undefined && excludedFilter(excludedFrom),
+        personId !== undefined && personFilter(personId),
       ]) {
         if (!filter) continue;
         where.push(filter.sql);

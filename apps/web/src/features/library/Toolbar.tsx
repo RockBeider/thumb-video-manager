@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import type { Folder, VideoSort } from '@tvm/shared';
 import { api } from '../../api/client.ts';
 import { GroupSelect } from '../../components/GroupSelect.tsx';
+import { PersonSelect } from '../../components/PersonSelect.tsx';
 import { parseId, type Filters } from './query.ts';
 import type { ThumbSize } from './layout.ts';
 import type { useLibraryView } from './useLibraryView.ts';
@@ -85,6 +86,7 @@ export function Toolbar({ view, filters, folders, total, scanning, selecting, on
         {(!view.grouped || groupId !== null) && (
           <GroupSelect value={groupId} onChange={(value) => onChange({ groupId: value })} />
         )}
+        <PersonSelect value={filters.personId} onChange={(personId) => onChange({ personId })} />
         <select
           aria-label="상태"
           value={status ?? ''}

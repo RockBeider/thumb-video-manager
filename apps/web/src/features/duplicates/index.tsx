@@ -175,7 +175,7 @@ export function DuplicatesPage() {
         return next;
       });
       await Promise.all(
-        [queryKeys.duplicates, queryKeys.videos, queryKeys.folders, queryKeys.folderTree, queryKeys.groups, queryKeys.status].map((queryKey) =>
+        [queryKeys.duplicates, queryKeys.videos, queryKeys.folders, queryKeys.folderTree, queryKeys.groups, queryKeys.people, queryKeys.status].map((queryKey) =>
           client.invalidateQueries({ queryKey }),
         ),
       );

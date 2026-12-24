@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Job } from '@tvm/shared';
+import { appearanceLabel, toAppearances } from './appearances.ts';
 import { summarizeJobs } from './jobs.ts';
 import { formatSceneTime, gridLayout, moveIndex, nearestTile, pagesForRows, readableError } from './layout.ts';
 import { applyFilters, DEFAULT_FILTERS, isFiltered, parseFilters, parseId, toListQuery, withVideo } from './query.ts';
 
 test('조건을 주소에 쓰고 다시 읽는다', () => {
-  const filters = { search: '여행 100%', folderId: 3, groupId: 'none', status: 'error', sort: 'fileName', order: 'asc' } as const;
+  const filters = { search: '여행 100%', folderId: 3, groupId: 'none', personId: 5, status: 'error', sort: 'fileName', order: 'asc' } as const;
   const params = applyFilters(new URLSearchParams('video=7'), filters);
   assert.deepEqual(parseFilters(new URLSearchParams(params.toString())), filters);
   assert.equal(params.get('video'), '7');
@@ -14,7 +15,7 @@ test('조건을 주소에 쓰고 다시 읽는다', () => {
 });
 
 test('기본값은 주소와 요청에서 생략한다', () => {
-  const params = applyFilters(new URLSearchParams('search=a&folderId=3&groupId=2&status=ok&order=asc&video=7'), DEFAULT_FILTERS);
+  const params = applyFilters(new URLSearchParams('search=a&folderId=3&groupId=2&personId=4&status=ok&order=asc&video=7'), DEFAULT_FILTERS);
   assert.equal(params.toString(), 'video=7');
   assert.equal(withVideo(params, null).toString(), '');
   assert.deepEqual(toListQuery(DEFAULT_FILTERS), { sort: 'addedAt', order: 'desc' });
@@ -25,7 +26,7 @@ test('한 조건만 바꾸면 나머지는 유지한다', () => {
 });
 
 test('잘못된 주소 값은 무시한다', () => {
-  assert.deepEqual(parseFilters(new URLSearchParams('search=%20&folderId=-1&groupId=all&status=x&sort=path&order=up')), DEFAULT_FILTERS);
+  assert.deepEqual(parseFilters(new URLSearchParams('search=%20&folderId=-1&groupId=all&personId=x&status=x&sort=path&order=up')), DEFAULT_FILTERS);
   assert.deepEqual(['1', '0', '1.5', '1e3', '', '99999999999999999999', null].map(parseId), [1, null, null, null, null, null, null]);
 });
 
@@ -33,6 +34,7 @@ test('정렬만 바꾼 상태는 검색 조건으로 보지 않는다', () => {
   assert.equal(isFiltered({ ...DEFAULT_FILTERS, sort: 'fileName', order: 'asc' }), false);
   assert.equal(isFiltered({ ...DEFAULT_FILTERS, status: 'missing' }), true);
   assert.equal(isFiltered({ ...DEFAULT_FILTERS, groupId: 1 }), true);
+  assert.equal(isFiltered({ ...DEFAULT_FILTERS, personId: 1 }), true);
 });
 
 test('너비에 맞춰 열 수를 정한다', () => {
@@ -100,4 +102,14 @@ test('작업 표시줄에 나오지 않는 실패를 알린다', () => {
   assert.deepEqual(summarizeJobs([failedScan]).problems, [], '작업 표시줄이 이미 보여준다');
   assert.equal(summarizeJobs([job('g', { message: '완료 2, 실패 1 (a.mp4: 오류)' })]).problems.length, 1);
   assert.equal(summarizeJobs([job('new', { message: '완료 1, 실패 0' }), job('old', { message: '완료 0, 실패 1 (a)' })]).problems.length, 0);
+});
+
+test('이어서 나온 얼굴을 한 구간으로 묶는다', () => {
+  const at = (...times: number[]) => times.map((timeSec) => ({ timeSec }));
+  // 100장면이면 장면 간격은 10초다.
+  const times = toAppearances(at(500, 5, 15, 45, 95), 1000);
+  assert.deepEqual(times, [{ startSec: 5, endSec: 45 }, { startSec: 95, endSec: 95 }, { startSec: 500, endSec: 500 }]);
+  assert.deepEqual(times.map(appearanceLabel), ['0:05~0:45', '1:35', '8:20']);
+  assert.equal(toAppearances(at(0.1, 0.2, 0.9), null).length, 1);
+  assert.deepEqual(toAppearances([], 10), []);
 });

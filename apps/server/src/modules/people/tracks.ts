@@ -19,10 +19,10 @@ export interface TrackSummary {
   faceCount: number;
 }
 
-/** 마스크를 벗은 얼굴이 충분하면 그 얼굴만으로 등장을 대표한다. */
+/** 마스크를 벗은 얼굴이 충분하거나 모두 벗었으면 그 얼굴만으로 등장을 대표한다. */
 export function summarize(faces: readonly TrackFace[]): TrackSummary {
   const bare = faces.filter((face) => !isMasked(face));
-  const masked = bare.length < MIN_TRACK_FACES;
+  const masked = bare.length < Math.min(MIN_TRACK_FACES, faces.length);
   const used = masked ? faces.filter(isMasked) : bare;
   return { centroid: average(used.map(({ embedding }) => embedding)), masked, faceCount: used.length };
 }

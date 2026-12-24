@@ -1,0 +1,256 @@
+import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { API, type Job, type Person, type PersonDetail, type SystemStatus, type VideoListResult, type VideoPeople } from '@tvm/shared';
+import { launchBrowser, type Page } from './browser.ts';
+import { fakeFaces, makePeopleVideo } from './fake-faces.ts';
+import { startServer } from './fixtures.ts';
+
+test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async (t) => {
+  const server = await startServer({ faces: fakeFaces });
+  let page: Page | undefined;
+  t.after(async () => {
+    await page?.close();
+    await server.close();
+  });
+  await Promise.all([
+    makePeopleVideo(server, 'one.mp4', [{ color: 'red' }]),
+    makePeopleVideo(server, 'two.mp4', [{ color: 'red' }, { color: 'green', from: 6 }]),
+    makePeopleVideo(server, 'three.mp4', [null, { color: 'red' }], 11),
+    makePeopleVideo(server, 'four.mp4', [{ color: 'purple' }]),
+    makePeopleVideo(server, 'mask-one.mp4', [{ color: 'blue', masked: true }]),
+    makePeopleVideo(server, 'mask-two.mp4', [null, { color: 'blue', masked: true }], 11),
+    makePeopleVideo(server, 'nobody.mp4', []),
+  ]);
+  const post = async (path: string, body: object) => {
+    const response = await fetch(server.url + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    assert.ok(response.ok, `${path}: ${response.status}`);
+  };
+  server.deps.settings.update({ frameCount: 20 });
+  await post(API.folders, { path: server.videosDir });
+  for (const path of [API.scan, API.generate, API.analyzePeople]) await post(path, {});
+  await server.deps.jobs.idle();
+  for (const job of await server.get<Job[]>(API.jobs)) assert.equal(job.status, 'done', `${job.label}: ${job.error}`);
+
+  const browser = (page = await launchBrowser(server.root));
+  const people = () => server.get<Person[]>(API.people);
+  const videoId = async (name: string) => (await server.get<VideoListResult>(API.videos)).items.find(({ fileName }) => fileName === name)!.id;
+  /** 영상에 나온 인물. 여럿이면 많이 나온 순서다. */
+  const peopleOf = async (name: string) => (await server.get<VideoPeople>(API.videoPeople(await videoId(name)))).people.map(({ person }) => person);
+  const texts = (css: string, expected: string[]) =>
+    browser.waitFor(`${css}: ${expected.join(', ')}`, () =>
+      browser.evaluate((selector: string, joined: string) => [...document.querySelectorAll(selector)].map((el) => el.textContent).sort().join() === joined, css, [...expected].sort().join()),
+    );
+  const choose = (css: string, label: string) =>
+    browser.waitFor(`${css} "${label}"`, () =>
+      browser.evaluate(
+        (selector: string, text: string) => {
+          const select = document.querySelector<HTMLSelectElement>(selector);
+          const option = [...(select?.options ?? [])].find((item) => item.text.startsWith(text));
+          if (!select || !option) return false;
+          select.value = option.value;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        },
+        css,
+        label,
+      ),
+    );
+  /** 확인 창을 바로 승낙하고 물어본 내용을 모은다. */
+  const acceptConfirms = () =>
+    browser.evaluate(() => {
+      const asked: string[] = [];
+      Object.assign(window, { asked, confirm: (text: string) => asked.push(text) > 0 });
+    });
+  const asked = () => browser.evaluate(() => (window as unknown as { asked: string[] }).asked.splice(0));
+
+  const step = async (name: string, run: () => Promise<void>) => {
+    let failure: unknown;
+    await t.test(name, async () => {
+      try {
+        await run();
+        assert.deepEqual(browser.problems, [], '브라우저 콘솔 오류나 실패한 요청이 있습니다.');
+      } catch (error) {
+        failure = error;
+        const file = join(tmpdir(), 'tvm-e2e-people-failure.png');
+        await browser.screenshot(file).then(() => console.error(`실패한 화면: ${file}`), () => {});
+        throw error;
+      }
+    });
+    if (failure) throw failure;
+  };
+
+  const red = (await peopleOf('one.mp4'))[0]!;
+
+  await step('많이 나온 순으로 보여주고 마스크 인물은 켰을 때만 보여준다', async () => {
+    await browser.goto(server.url);
+    await acceptConfirms();
+    await browser.click({ css: '.topbar a', text: '인물' });
+    await browser.find({ css: '.cards li:first-child', text: '영상 3개' });
+    await browser.find({ css: '.filters [role=status]', text: '3명' });
+    assert.equal(await browser.evaluate(() => document.querySelectorAll('.cards .badge').length), 0);
+    await browser.click({ css: '.filters label', text: '마스크 인물 2명 보기' });
+    await browser.find({ css: '.filters [role=status]', text: '5명' });
+    assert.equal(await browser.evaluate(() => document.querySelectorAll('.cards li:nth-last-child(-n+2) .badge').length), 2);
+  });
+
+  await step('이름을 짓고 이름으로 거른다', async () => {
+    await browser.click({ css: '.cards li:first-child a' });
+    await browser.click({ css: 'button', text: '이름 짓기' });
+    await browser.fill({ css: 'input[aria-label="인물 이름"]' }, '빨강');
+    await browser.click({ css: 'button', text: '저장' });
+    await browser.find({ css: '.person h1', text: '빨강' });
+    await browser.click({ css: '.person > a', text: '인물 목록으로' });
+    await browser.click({ css: '.filters button', text: '이름 있음' });
+    await browser.find({ css: '.filters [role=status]', text: '1명' });
+    await texts('.cards strong', ['빨강']);
+  });
+
+  await step('제안에서 건너뛰고, 다른 사람과 같은 사람을 고른다', async () => {
+    await browser.click({ css: '.people a.button', text: '합치기 제안 2쌍' });
+    await browser.find({ css: '.suggestion .side', text: '빨강' });
+    assert.equal(await browser.evaluate(() => document.querySelectorAll('.suggestion .side:first-child .face').length), 6);
+    await browser.click({ css: '.answers button', text: '건너뛰기' });
+    await browser.click({ css: 'button', text: '건너뛴 제안 다시 보기' });
+    await browser.click({ css: '.answers button', text: '다른 사람' });
+    await browser.find({ css: '.empty', text: '합칠 만한 인물이 없습니다' });
+    await browser.click({ css: '[aria-label="제안 종류"] button', text: '마스크끼리 1' });
+    await browser.click({ css: '.answers button', text: '같은 사람' });
+    await browser.find({ css: '.empty', text: '합칠 만한 인물이 없습니다' });
+    const [blue] = await peopleOf('mask-one.mp4');
+    assert.deepEqual([blue!.videoCount, blue!.masked, blue!.confirmed], [2, true, true]);
+    assert.deepEqual(await asked(), [], '이름이 사라지지 않으면 묻지 않는다');
+  });
+
+  await step('영상을 골라 새 인물로 나누고 다른 인물로 옮긴다', async () => {
+    await browser.click({ css: '.people a', text: '인물 목록으로' });
+    await browser.click({ css: '.cards a', text: '빨강' });
+    await browser.click({ css: '.person section label', text: 'three.mp4' });
+    await browser.click({ css: '.edit-bar button', text: '새 인물로 나누기' });
+    await browser.find({ css: '.person .notice', text: '영상 1개를 새 인물' });
+    await texts('.person .file', ['one.mp4', 'two.mp4']);
+    const [split] = await peopleOf('three.mp4');
+    assert.ok(split!.id !== red.id && split!.confirmed);
+
+    await browser.click({ css: '.person section label', text: 'one.mp4' });
+    await browser.click({ css: '.edit-bar button', text: '다른 인물로 옮기기' });
+    await browser.fill({ css: '.picker input' }, String(split!.id));
+    await browser.click({ css: '.picker .cards button', text: `인물 ${split!.id}` });
+    await browser.find({ css: '.person .notice', text: '옮겼습니다' });
+    await texts('.person .file', ['two.mp4']);
+    assert.equal((await peopleOf('one.mp4'))[0]!.id, split!.id);
+    assert.deepEqual(await asked(), []);
+  });
+
+  await step('다른 인물과 합치고, 되돌릴 수 없다고 알린다', async () => {
+    const [split] = await peopleOf('three.mp4');
+    await browser.click({ css: 'button', text: '다른 인물과 합치기' });
+    await browser.click({ css: '.picker .cards button', text: `인물 ${split!.id}` });
+    await browser.find({ css: '.person .notice', text: '합쳤습니다' });
+    await texts('.person .file', ['one.mp4', 'two.mp4', 'three.mp4']);
+    assert.match((await asked()).join(), /되돌릴 수 없지만, 나중에 영상 단위로 다시 나눌 수 있습니다/);
+    assert.deepEqual((await people()).map(({ name, videoCount }) => [name, videoCount])[0], ['빨강', 3]);
+  });
+
+  await step('얼굴을 빼고 되돌리고, 대표 얼굴을 바꾼다', async () => {
+    const section = '.person section[aria-label="one.mp4"]';
+    await browser.click({ css: `${section} .face-button:nth-child(2)` });
+    await browser.click({ css: `${section} .face-button:nth-child(3)` });
+    await browser.click({ css: '.edit-bar button', text: '얼굴 빼기' });
+    await browser.find({ css: '.person .notice', text: '얼굴 2개를 뺐습니다.' });
+    await browser.find({ css: `${section} button`, text: '얼굴 98개 모두 보기' });
+    await browser.click({ css: '.person .notice button', text: '되돌리기' });
+    await browser.find({ css: `${section} button`, text: '얼굴 100개 모두 보기' });
+
+    await browser.click({ css: `${section} .face-button:nth-child(4)` });
+    await browser.click({ css: '.edit-bar button', text: '대표 얼굴로 지정' });
+    await browser.find({ css: '.person .notice', text: '대표 얼굴을 바꿨습니다.' });
+    await browser.find({ css: `${section} .face-button:nth-child(4)`, text: '대표' });
+    assert.deepEqual(await asked(), []);
+  });
+
+  await step('한 인물의 얼굴을 모두 빼면 알리고 목록으로 돌아간다', async () => {
+    const [green] = (await peopleOf('two.mp4')).filter(({ name }) => name === null);
+    await browser.click({ css: '.person > a', text: '인물 목록으로' });
+    await browser.click({ css: '.cards a', text: `인물 ${green!.id}` });
+    await browser.click({ css: 'button', text: `얼굴 ${green!.faceCount}개 모두 보기` });
+    await browser.evaluate(() => { for (const button of document.querySelectorAll<HTMLElement>('.face-button')) button.click(); });
+    await browser.find({ css: '.edit-bar strong', text: `얼굴 ${green!.faceCount}개 선택` });
+    await browser.click({ css: '.edit-bar button', text: '얼굴 빼기' });
+    await browser.waitFor('인물 목록', () => browser.evaluate(() => location.pathname === '/people'));
+    assert.match((await asked()).join(), /되돌릴 수 없습니다[^]*two\.mp4/);
+    assert.ok(!(await people()).some(({ id }) => id === green!.id));
+  });
+
+  await step('영상 화면에서 인물로 거르고, 등장 시각을 누르면 그 장면이 보인다', async () => {
+    await browser.click({ css: '.cards a', text: '빨강' });
+    await browser.click({ css: '.person a', text: '영상 보기' });
+    await texts('.card-name', ['one.mp4', 'two.mp4', 'three.mp4']);
+    assert.equal(await browser.evaluate(() => location.search), `?personId=${red.id}`);
+    assert.equal(await browser.evaluate(() => {
+      const centers = [...document.querySelectorAll('.toolbar input, .toolbar select, .toolbar button, .toolbar .total')].map((el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      });
+      return Math.max(...centers) - Math.min(...centers) < 2;
+    }), true, '인물 선택란이 있어도 도구 모음은 한 줄이다');
+    await browser.fill({ css: '.toolbar input' }, 'two');
+    await texts('.card-name', ['two.mp4']);
+    await browser.fill({ css: '.toolbar input' }, '');
+    await choose('.toolbar select[aria-label="인물"]', '모든 인물');
+    await texts('.card-name', ['one.mp4', 'two.mp4', 'three.mp4', 'four.mp4', 'mask-one.mp4', 'mask-two.mp4', 'nobody.mp4']);
+    await choose('.toolbar select[aria-label="인물"]', '빨강');
+
+    await browser.click({ css: '.card', text: 'three.mp4' });
+    await browser.find({ css: '.video-people a', text: '빨강' });
+    await browser.click({ css: '.times button' });
+    await browser.find({ css: '.times button[aria-pressed=true]' });
+    const { items } = await server.get<VideoListResult>(`${API.videos}?search=three`);
+    const { tracks } = await server.get<PersonDetail>(API.person(red.id));
+    const start = tracks.find(({ video }) => video.fileName === 'three.mp4')!.faces[0]!.timeSec;
+    const nearest = [...items[0]!.assets!.sprite!.timesSec.entries()].sort(([, a], [, b]) => Math.abs(a - start) - Math.abs(b - start))[0]![0];
+    await browser.hover({ css: '.detail h2' });
+    // 진행 막대의 폭으로 몇 번째 장면인지 안다.
+    const width = await browser.evaluate(() => document.querySelector<HTMLElement>('.detail .preview .thumb-progress')?.style.width);
+    assert.equal(width, `${((nearest + 1) / 20) * 100}%`);
+    await browser.click({ css: '.times button' });
+    await browser.waitFor('커버', () => browser.evaluate(() => !document.querySelector('.detail .preview .thumb-progress')));
+  });
+
+  await step('상세에서 분석을 제외하고 풀며, 여러 영상을 한꺼번에 제외한다', async () => {
+    await browser.click({ css: '.video-people button', text: '분석에서 제외' });
+    await browser.find({ css: '.video-people', text: '인물 분석에서 제외한 영상입니다.' });
+    assert.match((await asked()).join(), /얼굴 데이터를 바로 지우고/);
+    await texts('.card-name', ['one.mp4', 'two.mp4']);
+    await browser.click({ css: '.video-people button', text: '제외 풀기' });
+    await browser.find({ css: '.video-people', text: '아직 인물을 분석하지 않은 영상입니다.' });
+    assert.match((await asked()).join(), /제외를 풀까요/);
+    await browser.click({ css: '.detail-head button', text: '닫기' });
+
+    await browser.click({ css: '.toolbar button', text: '선택' });
+    await browser.click({ css: '.card', text: 'one.mp4' });
+    await browser.click({ css: '.selection-bar button', text: '인물 분석에서 제외' });
+    await browser.find({ css: '.selection-bar [role=status]', text: '1개 영상을 인물 분석에서 제외했습니다.' });
+    await texts('.card-name', ['two.mp4']);
+    assert.match((await asked()).join(), /고른 영상 1개를/);
+    await browser.click({ css: '.selection-bar button', text: '선택 끝내기' });
+  });
+
+  await step('설정에서 얼굴 데이터를 모두 지우고 영상과 제외 목록은 남긴다', async () => {
+    await browser.click({ css: '.topbar a', text: '설정' });
+    const card = '.settings section:has(button.remove):last-child';
+    await browser.find({ css: `${card} .size`, text: 'B' });
+    assert.ok((await server.get<SystemStatus>(API.status)).faceBytes > 0);
+    await browser.click({ css: `${card} button`, text: '전체 삭제' });
+    await browser.find({ css: `${card} [role=status]`, text: '얼굴 데이터를 모두 지웠습니다.' });
+    await browser.find({ css: `${card} .size`, text: '0 B' });
+    assert.match((await asked()).join(), /이전 DB 백업까지 사라지며 되돌릴 수 없습니다/);
+    assert.deepEqual([await people(), readdirSync(server.deps.paths.facesDir)], [[], []]);
+    assert.equal((await server.get<VideoListResult>(API.videos)).total, 7);
+    assert.equal((await server.get<VideoPeople>(API.videoPeople(await videoId('one.mp4')))).state, 'excluded');
+    await browser.click({ css: '.topbar a', text: '인물' });
+    await browser.find({ css: '.empty', text: '아직 찾은 인물이 없습니다.' });
+  });
+});

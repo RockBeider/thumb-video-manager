@@ -41,7 +41,15 @@ const CASES: Record<keyof typeof API, [method: 'GET' | 'POST' | 'PUT' | 'PATCH' 
   // 모델을 내려받지 않도록 영상이 없는 상태에서 호출한다.
   analyzePeople: [['POST', API.analyzePeople, {}, 200]],
   people: [['GET', API.people, null, 200]],
-  person: [['GET', API.person(NONE), null, 404]],
+  person: [
+    ['GET', API.person(NONE), null, 404],
+    ['PATCH', API.person(NONE), { name: 'a' }, 404],
+  ],
+  mergePeople: [['POST', API.mergePeople(NONE), { personIds: [NONE + 1] }, 404]],
+  moveTracks: [['POST', API.moveTracks(NONE), { trackIds: [NONE], targetId: null }, 404]],
+  peopleSuggestions: [['GET', API.peopleSuggestions, null, 200]],
+  peopleDistinct: [['POST', API.peopleDistinct, { a: NONE, b: NONE + 1 }, 404]],
+  excludeFaces: [['POST', API.excludeFaces, { faceIds: [NONE], excluded: true }, 200]],
   peopleExclusions: [['POST', API.peopleExclusions, { videoIds: [NONE], excluded: true }, 200]],
   // 앞에서 시작한 분석이 끝났는지에 따라 달라지지 않도록 따로 확인한다.
   peopleData: [],

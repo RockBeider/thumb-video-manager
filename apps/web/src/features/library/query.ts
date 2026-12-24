@@ -4,12 +4,13 @@ export interface Filters {
   search: string;
   folderId: number | null;
   groupId: GroupFilter | null;
+  personId: number | null;
   status: VideoStatus | null;
   sort: VideoSort;
   order: 'asc' | 'desc';
 }
 
-export const DEFAULT_FILTERS: Filters = { search: '', folderId: null, groupId: null, status: null, sort: 'addedAt', order: 'desc' };
+export const DEFAULT_FILTERS: Filters = { search: '', folderId: null, groupId: null, personId: null, status: null, sort: 'addedAt', order: 'desc' };
 
 const STATUSES: readonly VideoStatus[] = ['ok', 'error', 'missing'];
 const SORTS: readonly VideoSort[] = ['addedAt', 'fileName', 'sizeBytes', 'durationSec'];
@@ -28,6 +29,7 @@ export function parseFilters(params: URLSearchParams): Filters {
     search: params.get('search')?.trim() ?? '',
     folderId: parseId(params.get('folderId')),
     groupId: params.get('groupId') === 'none' ? 'none' : parseId(params.get('groupId')),
+    personId: parseId(params.get('personId')),
     status: pick(STATUSES, params.get('status')),
     sort: pick(SORTS, params.get('sort')) ?? DEFAULT_FILTERS.sort,
     order: pick(['asc', 'desc'], params.get('order')) ?? DEFAULT_FILTERS.order,
@@ -51,16 +53,17 @@ export function withVideo(params: URLSearchParams, id: number | null): URLSearch
   return next;
 }
 
-export const isFiltered = ({ search, folderId, groupId, status }: Filters): boolean =>
-  search !== '' || folderId !== null || groupId !== null || status !== null;
+export const isFiltered = ({ search, folderId, groupId, personId, status }: Filters): boolean =>
+  search !== '' || folderId !== null || groupId !== null || personId !== null || status !== null;
 
-export function toListQuery({ search, folderId, groupId, status, sort, order }: Filters): VideoListQuery {
+export function toListQuery({ search, folderId, groupId, personId, status, sort, order }: Filters): VideoListQuery {
   return {
     sort,
     order,
     ...(search && { search }),
     ...(folderId !== null && { folderId }),
     ...(groupId !== null && { groupId }),
+    ...(personId !== null && { personId }),
     ...(status && { status }),
   };
 }

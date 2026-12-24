@@ -2,6 +2,7 @@ import {
   API,
   type ApiError,
   type CoverCandidate,
+  type FaceRef,
   type DuplicateKind,
   type DuplicateListResult,
   type Folder,
@@ -9,7 +10,11 @@ import {
   type Group,
   type GroupFilter,
   type Job,
+  type Person,
+  type PersonDetail,
   type Settings,
+  type SuggestionKind,
+  type SuggestionListResult,
   type SystemStatus,
   type TrashResult,
   type VideoAssets,
@@ -17,6 +22,7 @@ import {
   type VideoItem,
   type VideoListQuery,
   type VideoListResult,
+  type VideoPeople,
 } from '@tvm/shared';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -75,6 +81,18 @@ export const api = {
     request<DuplicateListResult>(withQuery(API.duplicates, query)),
   ignoreDuplicate: (groupId: number) => send<{ ok: true }>('POST', API.ignoreDuplicate(groupId)),
 
+  people: () => request<Person[]>(API.people),
+  person: (id: number) => request<PersonDetail>(API.person(id)),
+  updatePerson: (id: number, patch: { name?: string | null; coverFaceId?: number }) => send<Person>('PATCH', API.person(id), patch),
+  mergePeople: (id: number, personIds: number[]) => send<Person>('POST', API.mergePeople(id), { personIds }),
+  moveTracks: (id: number, trackIds: number[], targetId: number | null) => send<Person>('POST', API.moveTracks(id), { trackIds, targetId }),
+  suggestions: (kind: SuggestionKind, limit: number) => request<SuggestionListResult>(withQuery(API.peopleSuggestions, { kind, limit })),
+  markDistinct: (a: number, b: number) => send<{ ok: true }>('POST', API.peopleDistinct, { a, b }),
+  excludeFaces: (faceIds: number[], excluded: boolean) => send<{ changed: number }>('POST', API.excludeFaces, { faceIds, excluded }),
+  videoPeople: (id: number) => request<VideoPeople>(API.videoPeople(id)),
+  setPeopleExclusions: (videoIds: number[], excluded: boolean) => send<{ changed: number }>('POST', API.peopleExclusions, { videoIds, excluded }),
+  deletePeopleData: () => send<{ ok: true }>('DELETE', API.peopleData),
+
   settings: () => request<Settings>(API.settings),
   updateSettings: (patch: Partial<Settings>) => send<Settings>('PATCH', API.settings, patch),
   status: () => request<SystemStatus>(API.status),
@@ -85,6 +103,8 @@ export const api = {
 
 export const coverUrl = (video: VideoItem): string | null =>
   video.assets?.coverSource ? `${API.cover(video.id)}?v=${video.assets.version}` : null;
+
+export const faceSheetUrl = ({ videoId, sheetVersion }: FaceRef): string => `${API.faceSheet(videoId)}?v=${sheetVersion}`;
 
 export const spriteUrl = (video: VideoItem): string | null =>
   video.assets?.sprite ? `${API.sprite(video.id)}?v=${video.assets.version}` : null;

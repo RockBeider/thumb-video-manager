@@ -4,9 +4,16 @@ import { coverUrl, spriteUrl } from '../api/client.ts';
 import { formatDuration } from './format.ts';
 import { tileAt, tileBackground } from './sprite.ts';
 
+interface Props {
+  video: VideoItem;
+  /** 마우스를 올리지 않았을 때 커버 대신 보여줄 장면 번호 */
+  pinnedTile?: number | null;
+}
+
 /** 커버를 보여주고, 마우스를 좌우로 움직이면 스프라이트에서 해당 시점의 장면을 보여준다. */
-export function VideoThumb({ video }: { video: VideoItem }) {
-  const [tile, setTile] = useState<number | null>(null);
+export function VideoThumb({ video, pinnedTile = null }: Props) {
+  const [hovered, setHovered] = useState<number | null>(null);
+  const tile = hovered ?? pinnedTile;
   const sprite = video.assets?.sprite ?? null;
   const cover = coverUrl(video);
   const spriteImage = spriteUrl(video);
@@ -14,11 +21,11 @@ export function VideoThumb({ video }: { video: VideoItem }) {
   const onMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!sprite) return;
     const box = event.currentTarget.getBoundingClientRect();
-    setTile(tileAt(sprite, (event.clientX - box.left) / box.width));
+    setHovered(tileAt(sprite, (event.clientX - box.left) / box.width));
   };
 
   return (
-    <div className="thumb" onPointerMove={onMove} onPointerLeave={() => setTile(null)}>
+    <div className="thumb" onPointerMove={onMove} onPointerLeave={() => setHovered(null)}>
       {cover ? <img src={cover} alt="" loading="lazy" /> : <span className="thumb-empty">커버 없음</span>}
       {sprite && spriteImage && tile !== null && (
         <div className="thumb-stage">

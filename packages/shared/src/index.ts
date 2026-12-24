@@ -64,6 +64,8 @@ export interface VideoListQuery {
   groupId?: GroupFilter;
   /** 폴더 지정으로 이 그룹에 들어왔지만 직접 제외한 영상만 */
   excludedFrom?: number;
+  /** 이 인물이 나온 영상만 */
+  personId?: number;
   status?: VideoStatus;
   sort?: VideoSort;
   order?: 'asc' | 'desc';
@@ -163,6 +165,8 @@ export interface Person {
   name: string | null;
   /** 사용자가 이름을 짓거나 고친 인물. 자동으로 다시 묶지 않는다. */
   confirmed: boolean;
+  /** 나온 영상에서 모두 마스크를 썼다. 닮은 정도를 믿기 어려워 자동으로 묶지 않는다. */
+  masked: boolean;
   videoCount: number;
   faceCount: number;
   cover: FaceRef | null;
@@ -177,6 +181,26 @@ export interface PersonTrack {
 
 export interface PersonDetail extends Person {
   tracks: PersonTrack[];
+}
+
+/** masked: 둘 다 마스크를 쓴 등장만 있는 쌍, bare: 나머지 */
+export type SuggestionKind = 'bare' | 'masked';
+
+/** 같은 사람일 수 있는 두 인물. faces는 비교하기 좋게 고르게 고른 얼굴이다. */
+export interface PersonSuggestion {
+  similarity: number;
+  pair: [SuggestedPerson, SuggestedPerson];
+}
+
+export interface SuggestedPerson {
+  person: Person;
+  faces: FaceRef[];
+}
+
+export interface SuggestionListResult {
+  /** 많이 닮은 순 */
+  items: PersonSuggestion[];
+  totals: Record<SuggestionKind, number>;
 }
 
 /** none: 분석 전, stale: 분석한 뒤 원본이 바뀜, excluded: 사용자가 분석에서 제외 */
@@ -235,7 +259,10 @@ export interface SystemStatus {
   ffmpeg: { path: string; version: string } | null;
   ffprobe: { path: string; version: string } | null;
   dataDir: string;
+  /** 커버와 스프라이트 */
   cacheBytes: number;
+  /** 얼굴 이미지와 특징값 */
+  faceBytes: number;
 }
 
 export interface TrashResult {
@@ -274,9 +301,14 @@ export const API = {
 
   analyzePeople: '/api/people/analyze', //       POST {videoIds?, groupId?, force?} -> Job
   people: '/api/people', //                       GET Person[]. 많이 나온 순
-  person: (id: number) => `/api/people/${id}`, // GET PersonDetail
+  person: (id: number) => `/api/people/${id}`, // GET PersonDetail / PATCH {name?, coverFaceId?} -> Person
+  mergePeople: (id: number) => `/api/people/${id}/merge`, // POST {personIds} -> Person. id에 합치며 되돌릴 수 없다
+  moveTracks: (id: number) => `/api/people/${id}/move`, //   POST {trackIds, targetId} -> Person. targetId가 null이면 새 인물
+  peopleSuggestions: '/api/people/suggestions', // GET {kind, limit?} -> SuggestionListResult
+  peopleDistinct: '/api/people/distinct', //      POST {a, b}: 두 인물은 다른 사람
+  excludeFaces: '/api/faces/exclude', //          POST {faceIds, excluded} -> {changed}
   peopleExclusions: '/api/people/exclusions', //  POST {videoIds, excluded} -> {changed}. 제외하면 얼굴 데이터를 지운다
-  peopleData: '/api/people/data', //              DELETE 모든 얼굴 데이터. 제외 목록은 남는다
+  peopleData: '/api/people/data', //              DELETE 모든 얼굴 데이터. 제외 목록은 남는다. 얼굴이 든 이전 DB 백업도 지운다
   videoPeople: (id: number) => `/api/videos/${id}/people`, // GET VideoPeople
   faceSheet: (id: number) => `/api/videos/${id}/faces`, //    GET 이미지
 

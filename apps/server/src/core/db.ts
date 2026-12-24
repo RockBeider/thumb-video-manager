@@ -169,6 +169,16 @@ const MIGRATIONS = [
   `,
 ];
 
+/** 얼굴 테이블이 생긴 스키마 버전 */
+const FACES_VERSION = 3;
+
+const backupFile = (file: string, version: number) => `${file}.v${version}.bak`;
+
+/** 얼굴 데이터가 들어 있을 수 있는 이전 버전의 DB를 지운다. */
+export function removeFaceBackups(file: string): void {
+  for (let v = FACES_VERSION; v < MIGRATIONS.length; v++) rmSync(backupFile(file, v), { force: true });
+}
+
 export function openDb(file: string): DatabaseSync {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
@@ -179,7 +189,7 @@ export function openDb(file: string): DatabaseSync {
   }
   if (current > 0 && current < MIGRATIONS.length) {
     // 새 버전으로 바꾼 DB는 이전 프로그램에서 열리지 않으므로 원래 상태를 남긴다.
-    const backup = `${file}.v${current}.bak`;
+    const backup = backupFile(file, current);
     rmSync(backup, { force: true });
     db.prepare('VACUUM INTO ?').run(backup);
   }

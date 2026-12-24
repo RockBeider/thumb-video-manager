@@ -170,7 +170,7 @@ export function LibraryPage() {
             onPages={setPages}
           />
         ) : list.total === 0 ? (
-          <Empty filters={filters} folders={folders.data} scanning={jobs.scanning} onReset={() => changeFilters({ search: '', folderId: null, groupId: null, status: null })} />
+          <Empty filters={filters} folders={folders.data} scanning={jobs.scanning} onReset={() => changeFilters({ search: '', folderId: null, groupId: null, personId: null, status: null })} />
         ) : (
           !list.error && <p className="empty hint">영상 목록을 불러오는 중입니다.</p>
         )}

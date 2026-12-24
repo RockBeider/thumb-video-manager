@@ -35,11 +35,12 @@
 @media (min-width: 1500px) {
   .library .view-options { border-inline: 1px solid var(--border); padding-inline: 10px; }
 }
-@media (min-width: 1200px) and (max-width: 1499px) {
+@media (min-width: 1200px) and (max-width: 1699px) {
   .library .toolbar, .library .toolbar-actions { gap: 5px; }
   .library .toolbar :is(button, select) { padding-inline: 5px; }
-  .library .toolbar input { flex-basis: 120px; }
-  .library .toolbar > select { max-width: 124px; }
+  .library .toolbar input { flex-basis: 96px; }
+  /* 좁으면 선택란부터 줄여 한 줄을 지킨다. */
+  .library .toolbar > select { flex: 1 1 86px; min-width: 0; max-width: 124px; }
 }
 
 /* 목록을 내려도 고른 수와 동작이 보이도록 상단 메뉴 아래에 고정한다. */
@@ -116,3 +117,10 @@
   .library .toolbar > select { flex: 1 1 40%; min-width: 0; max-width: none; }
   .library .total { flex: 1; text-align: right; }
 }
+
+.library .detail > .preview { scroll-margin-top: 60px; }
+.library .video-people a { color: var(--accent); overflow-wrap: anywhere; }
+.library .person-times { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; }
+.library .times { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.library .times button { padding: 0 7px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.library .times button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--surface); }

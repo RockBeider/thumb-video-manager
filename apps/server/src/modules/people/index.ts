@@ -1,17 +1,19 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { API } from '@tvm/shared';
+import { API, type SuggestionKind } from '@tvm/shared';
 import type { RegisterModule } from '../../core/contracts.ts';
 import { HttpError } from '../../core/errors.ts';
 import { groupIdSchema } from '../../core/groups.ts';
 import { analyzePeople, type AnalyzeOptions } from './analyze.ts';
-import { deleteFaceData, getPerson, getVideoPeople, listPeople, setExclusions } from './service.ts';
+import { excludeFaces, markDistinct, mergePeople, moveTracks, updatePerson, type PersonPatch } from './edit.ts';
+import { deleteFaceData, getPerson, getVideoPeople, listPeople, listSuggestions, readPerson, setExclusions } from './service.ts';
 import { createFaceStore } from './store.ts';
 
 export { createFaceEngine } from './engine.ts';
 
 const idParams = { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] } as const;
 const videoIdList = { type: 'array', items: { type: 'integer' } } as const;
+const someIds = { ...videoIdList, minItems: 1 } as const;
 type IdParams = { Params: { id: number } };
 
 export const registerPeople: RegisterModule = (app, deps) => {
@@ -44,7 +46,71 @@ export const registerPeople: RegisterModule = (app, deps) => {
   );
 
   app.get(API.people, () => listPeople(deps));
+
+  app.get<{ Querystring: { kind: SuggestionKind; limit: number } }>(
+    API.peopleSuggestions,
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: { kind: { enum: ['bare', 'masked'], default: 'bare' }, limit: { type: 'integer', minimum: 1, maximum: 1000, default: 30 } },
+        },
+      },
+    },
+    (request) => listSuggestions(deps, request.query.kind, request.query.limit),
+  );
+
+  app.post<{ Body: { a: number; b: number } }>(
+    API.peopleDistinct,
+    { schema: { body: { type: 'object', properties: { a: { type: 'integer' }, b: { type: 'integer' } }, required: ['a', 'b'] } } },
+    (request) => {
+      markDistinct(db, request.body.a, request.body.b);
+      return { ok: true };
+    },
+  );
+
   app.get<IdParams>('/api/people/:id', { schema: { params: idParams } }, (request) => getPerson(deps, request.params.id));
+
+  app.patch<IdParams & { Body: PersonPatch }>(
+    '/api/people/:id',
+    {
+      schema: {
+        params: idParams,
+        body: { type: 'object', properties: { name: { type: ['string', 'null'] }, coverFaceId: { type: 'integer' } }, minProperties: 1, additionalProperties: false },
+      },
+    },
+    (request) => {
+      updatePerson(db, request.params.id, request.body);
+      return readPerson(deps, request.params.id);
+    },
+  );
+
+  app.post<IdParams & { Body: { personIds: number[] } }>(
+    '/api/people/:id/merge',
+    { schema: { params: idParams, body: { type: 'object', properties: { personIds: someIds }, required: ['personIds'] } } },
+    (request) => {
+      mergePeople(db, request.params.id, request.body.personIds);
+      return readPerson(deps, request.params.id);
+    },
+  );
+
+  app.post<IdParams & { Body: { trackIds: number[]; targetId: number | null } }>(
+    '/api/people/:id/move',
+    {
+      schema: {
+        params: idParams,
+        body: { type: 'object', properties: { trackIds: someIds, targetId: { type: ['integer', 'null'] } }, required: ['trackIds', 'targetId'] },
+      },
+    },
+    (request) => readPerson(deps, moveTracks(db, request.params.id, request.body.trackIds, request.body.targetId)),
+  );
+
+  app.post<{ Body: { faceIds: number[]; excluded: boolean } }>(
+    API.excludeFaces,
+    { schema: { body: { type: 'object', properties: { faceIds: someIds, excluded: { type: 'boolean' } }, required: ['faceIds', 'excluded'] } } },
+    (request) => ({ changed: excludeFaces(db, request.body.faceIds, request.body.excluded) }),
+  );
+
   app.get<IdParams>('/api/videos/:id/people', { schema: { params: idParams } }, (request) => getVideoPeople(deps, request.params.id));
 
   app.get<IdParams>('/api/videos/:id/faces', { schema: { params: idParams } }, async (request, reply) => {

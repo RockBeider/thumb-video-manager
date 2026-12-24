@@ -471,11 +471,6 @@
   border-radius: 10px;
 }
 
-.duplicates .dup-state progress {
-  width: min(420px, 100%);
-  accent-color: var(--accent);
-}
-
 .duplicates .dup-pagination {
   display: flex;
   flex-wrap: wrap;

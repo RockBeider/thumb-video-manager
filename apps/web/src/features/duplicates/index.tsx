@@ -35,10 +35,32 @@ const FILTERS: readonly { value: DuplicateFilter; label: string }[] = [
   { value: 'similar', label: '유사 영상' },
 ];
 
-function formatJobProgress(job: Job): string {
-  if (job.total !== null) return `${job.processed.toLocaleString()} / ${job.total.toLocaleString()}`;
-  if (job.message) return job.message;
-  return job.status === 'queued' ? '대기 중' : '진행 중';
+function DedupeProgress({ job, cancelling, onCancel }: {
+  job: Job | null;
+  cancelling: boolean;
+  onCancel: (id: string) => void;
+}) {
+  const stage = !job
+    ? '중복 검사 준비 중'
+    : job.status === 'queued' ? '중복 검사 대기 중' : job.message ?? '중복 검사 중';
+  const total = job?.total ?? 0;
+  const processed = job?.processed ?? 0;
+  return (
+    <div className="dup-banner" role="status">
+      <div className="dup-banner-info">
+        <strong>{stage}</strong>
+        {total > 0 && (
+          <span>현재 단계 {Math.floor(processed * 100 / total)}% ({processed.toLocaleString()} / {total.toLocaleString()}건)</span>
+        )}
+      </div>
+      <progress aria-label="중복 검사 진행률" {...(total > 0 && { value: processed, max: total })} />
+      {job && (
+        <button type="button" disabled={cancelling} onClick={() => onCancel(job.id)}>
+          취소
+        </button>
+      )}
+    </div>
+  );
 }
 
 export function DuplicatesPage() {
@@ -198,9 +220,9 @@ export function DuplicatesPage() {
     onError: (error: Error) => setActionError(error.message),
   });
 
+  const checking = activeDedupeJob !== null || startDedupe.isPending;
   const busy =
-    activeDedupeJob !== null ||
-    startDedupe.isPending ||
+    checking ||
     cancelDedupe.isPending ||
     trashMutation.isPending ||
     ignoreMutation.isPending;
@@ -277,39 +299,27 @@ export function DuplicatesPage() {
           <button
             type="button"
             className="dup-btn-primary"
-            disabled={activeDedupeJob !== null || startDedupe.isPending}
+            disabled={checking}
             onClick={() => startDedupe.mutate()}
           >
-            {activeDedupeJob ? '중복 검사 중...' : '중복 검사 시작'}
+            {checking ? '중복 검사 중...' : '중복 검사 시작'}
           </button>
         </div>
       </header>
 
-      {activeDedupeJob && viewState !== 'running-empty' && (
-        <div className="dup-banner" role="status">
-          <div className="dup-banner-info">
-            <strong>중복 검사가 진행 중입니다 ({formatJobProgress(activeDedupeJob)})</strong>
-            <span className="dup-muted">
-              {activeDedupeJob.message ?? '검사가 끝날 때까지 정리와 제외 동작을 잠시 비활성화합니다.'}
-            </span>
-          </div>
-          <progress
-            {...(activeDedupeJob.total !== null && {
-              value: activeDedupeJob.processed,
-              max: Math.max(1, activeDedupeJob.total),
-            })}
-          />
-          <button
-            type="button"
-            disabled={cancelDedupe.isPending}
-            onClick={() => cancelDedupe.mutate(activeDedupeJob.id)}
-          >
-            취소
-          </button>
+      {checking && (
+        <DedupeProgress job={activeDedupeJob} cancelling={cancelDedupe.isPending} onCancel={cancelDedupe.mutate} />
+      )}
+
+      {!checking && latestDedupeJob?.status === 'done' && latestDedupeJob.id === startDedupe.data?.id && (
+        <div className="dup-banner dup-banner-status" role="status">
+          <strong>중복 검사 완료</strong>
+          <span>{latestDedupeJob.message}</span>
+          <button type="button" onClick={() => startDedupe.reset()}>닫기</button>
         </div>
       )}
 
-      {latestDedupeJob?.status === 'failed' && activeDedupeJob === null && (
+      {latestDedupeJob?.status === 'failed' && !checking && (
         <div className="dup-banner dup-banner-error" role="alert">
           <div className="dup-banner-info">
             <strong>최근 중복 검사가 실패했습니다</strong>
@@ -414,28 +424,7 @@ export function DuplicatesPage() {
         </section>
       )}
 
-      {viewState === 'running-empty' && activeDedupeJob && (
-        <section className="dup-state" role="status">
-          <h2>중복 영상을 검사하고 있습니다</h2>
-          <p className="dup-muted">{activeDedupeJob.message ?? '완전 일치 파일과 유사한 장면을 비교하는 중입니다.'}</p>
-          <progress
-            {...(activeDedupeJob.total !== null && {
-              value: activeDedupeJob.processed,
-              max: Math.max(1, activeDedupeJob.total),
-            })}
-          />
-          <p>{formatJobProgress(activeDedupeJob)}</p>
-          <button
-            type="button"
-            disabled={cancelDedupe.isPending}
-            onClick={() => cancelDedupe.mutate(activeDedupeJob.id)}
-          >
-            취소
-          </button>
-        </section>
-      )}
-
-      {viewState === 'before-check' && (
+      {!checking && viewState === 'before-check' && (
         <section className="dup-state">
           <h2>아직 중복 검사를 실행하지 않았습니다</h2>
           <p className="dup-muted">
@@ -452,7 +441,7 @@ export function DuplicatesPage() {
         </section>
       )}
 
-      {viewState === 'empty-filter' && (
+      {!checking && viewState === 'empty-filter' && (
         <section className="dup-state">
           <h2>조건에 맞는 중복 묶음이 없습니다</h2>
           <p className="dup-muted">다른 필터를 선택하거나 전체 보기에서 중복 묶음을 확인하세요.</p>
@@ -462,7 +451,7 @@ export function DuplicatesPage() {
         </section>
       )}
 
-      {viewState === 'empty' && (
+      {!checking && viewState === 'empty' && (
         <section className="dup-state">
           <h2>발견된 중복 영상이 없습니다</h2>
           <p className="dup-muted">새 영상을 추가하거나 스캔한 뒤 다시 검사할 수 있습니다.</p>

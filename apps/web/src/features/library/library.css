@@ -12,6 +12,17 @@
 .library .sort { display: flex; gap: 4px; }
 .library .total { color: var(--muted); font-variant-numeric: tabular-nums; }
 
+.library .toolbar button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+
+/* 목록을 내려도 고른 수와 동작이 보이도록 상단 메뉴 아래에 고정한다. */
+.library .selection-bar { position: sticky; top: 50px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); }
+.library .selection-bar .total { color: var(--text); min-width: 72px; }
+.library .selection-bar .divider { align-self: stretch; border-left: 1px solid var(--border); }
+.library .selection-bar select { max-width: 240px; }
+.library .selection-bar .end { margin-left: auto; }
+.library .selection-bar p { flex-basis: 100%; font-size: 13px; }
+.library .selection-bar a { color: var(--accent); }
+
 .library .notice { display: flex; align-items: center; gap: 12px; padding: 8px 12px; color: var(--danger); background: var(--surface); border: 1px solid var(--danger); border-radius: var(--radius); }
 .library .notice span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .library .notice button { color: var(--text); white-space: nowrap; }
@@ -28,6 +39,10 @@
 .library .card[aria-selected='true'] { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* 열려 있는 카드와 초점이 있는 카드를 구분한다. */
 .library .card:focus-visible { outline: 3px solid var(--text); outline-offset: 1px; }
+.library .selecting { user-select: none; }
+.library .card-check { position: absolute; top: 6px; left: 6px; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid #fff; border-radius: 4px; background: rgb(0 0 0 / 0.55); pointer-events: none; }
+.library .card[aria-selected='true'] .card-check { background: var(--accent); }
+.library .card[aria-selected='true'] .card-check::after { content: ''; width: 6px; height: 11px; margin-top: -3px; border: solid var(--surface); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 /* 높이는 layout.ts의 TEXT_HEIGHT와 같아야 한다. */
 .library .card-text { height: 52px; padding: 5px 4px 0; line-height: 21px; }
 .library .card-name, .library .card-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -45,6 +60,10 @@
 .library .detail h4 { font-size: 13px; color: var(--muted); }
 .library .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .library .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+.library .video-groups label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.library .video-groups label span { min-width: 0; overflow-wrap: anywhere; }
+.library .video-groups a { color: var(--accent); }
 
 .library .scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
 .library .scene { display: block; padding: 0; overflow: hidden; border-radius: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }

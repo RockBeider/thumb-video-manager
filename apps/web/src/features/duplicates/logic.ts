@@ -433,7 +433,8 @@ export interface ViewStateParams {
   activeDedupeJob: Job | null;
   latestDedupeJob: Job | null;
   groupsCount: number;
-  kindFilter: DuplicateFilter;
+  /** 유형이나 그룹으로 거르고 있는지 */
+  isFiltered: boolean;
   unfilteredTotal: number;
   hadGroupsInSession: boolean;
 }
@@ -444,7 +445,7 @@ export function resolveViewState(params: ViewStateParams): DuplicatesViewState {
   if (params.isError) return 'error';
   if (params.groupsCount > 0) return 'list';
   if (params.activeDedupeJob !== null) return 'running-empty';
-  if (params.kindFilter !== 'all' && params.unfilteredTotal > 0) return 'empty-filter';
+  if (params.isFiltered && params.unfilteredTotal > 0) return 'empty-filter';
   if (params.latestDedupeJob?.status === 'done' || params.hadGroupsInSession) return 'empty';
   return 'before-check';
 }

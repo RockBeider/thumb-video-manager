@@ -8,6 +8,7 @@ import { VideoThumb } from '../../components/VideoThumb.tsx';
 import { CoverEditor } from './CoverEditor.tsx';
 import { hasFailures } from './jobs.ts';
 import { detailKey } from './useVideoPages.ts';
+import { VideoGroups } from './VideoGroups.tsx';
 import { problemOf } from './VideoGrid.tsx';
 
 /** library.css의 기준 너비와 같아야 한다. */
@@ -98,6 +99,7 @@ function Detail({ video }: { video: VideoItem }) {
           {launch.error.message}
         </p>
       )}
+      <VideoGroups videoId={video.id} />
       <CoverEditor
         video={video}
         blocked={missing ? '파일이 없어 장면을 커버로 지정할 수 없습니다.' : problem ? '읽을 수 없는 영상이라 장면을 커버로 지정할 수 없습니다.' : null}

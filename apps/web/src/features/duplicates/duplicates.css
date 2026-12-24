@@ -446,6 +446,11 @@
   color: var(--dup-rep-text);
 }
 
+.duplicates .dup-pill-outside {
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
 .duplicates .dup-card-actions {
   display: flex;
   gap: 8px;

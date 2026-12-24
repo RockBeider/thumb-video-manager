@@ -263,7 +263,7 @@ test('화면 상태 분기를 우선순위에 맞게 판정한다', () => {
     activeDedupeJob: null,
     latestDedupeJob: null,
     groupsCount: 0,
-    kindFilter: 'all' as const,
+    isFiltered: false,
     unfilteredTotal: 0,
     hadGroupsInSession: false,
   };
@@ -271,7 +271,7 @@ test('화면 상태 분기를 우선순위에 맞게 판정한다', () => {
   assert.equal(resolveViewState({ ...base, isError: true }), 'error');
   assert.equal(resolveViewState({ ...base, groupsCount: 2, activeDedupeJob: makeJob('running') }), 'list');
   assert.equal(resolveViewState({ ...base, activeDedupeJob: makeJob('running') }), 'running-empty');
-  assert.equal(resolveViewState({ ...base, kindFilter: 'similar', unfilteredTotal: 3 }), 'empty-filter');
+  assert.equal(resolveViewState({ ...base, isFiltered: true, unfilteredTotal: 3 }), 'empty-filter');
   assert.equal(resolveViewState({ ...base, latestDedupeJob: makeJob('done') }), 'empty');
   assert.equal(resolveViewState({ ...base, hadGroupsInSession: true }), 'empty');
   assert.equal(resolveViewState(base), 'before-check');

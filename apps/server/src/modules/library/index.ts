@@ -1,8 +1,10 @@
 import { stat } from 'node:fs/promises';
-import { isAbsolute, resolve, sep } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 import { API, type Folder, type VideoListQuery, type VideoListResult } from '@tvm/shared';
 import type { RegisterModule } from '../../core/contracts.ts';
 import { HttpError } from '../../core/errors.ts';
+import { excludedFilter, groupFilter, groupIdSchema } from '../../core/groups.ts';
+import { containsPath } from '../../core/paths.ts';
 import { VIDEO_SELECT, toVideoItem } from '../../core/videos.ts';
 import { scanFolders } from './scan.ts';
 
@@ -38,7 +40,7 @@ export const registerLibrary: RegisterModule = (app, deps) => {
       if (!info?.isDirectory()) throw new HttpError(400, '폴더를 찾을 수 없습니다.');
 
       // 같은 영상이 두 폴더에 속하지 않도록 겹치는 폴더는 받지 않는다.
-      const overlap = listFolders().find((f) => contains(f.path, path) || contains(path, f.path));
+      const overlap = listFolders().find((f) => containsPath(f.path, path) || containsPath(path, f.path));
       if (overlap) throw new HttpError(409, `이미 등록된 폴더와 겹칩니다: ${overlap.path}`);
 
       const { lastInsertRowid } = db.prepare('INSERT INTO folders (path, added_at) VALUES (?, ?)').run(path, Date.now());
@@ -77,6 +79,8 @@ export const registerLibrary: RegisterModule = (app, deps) => {
           properties: {
             search: { type: 'string' },
             folderId: { type: 'integer' },
+            groupId: groupIdSchema,
+            excludedFrom: { type: 'integer' },
             status: { enum: ['ok', 'error', 'missing'] },
             sort: { enum: Object.keys(SORT_COLUMNS), default: 'addedAt' },
             order: { enum: ['asc', 'desc'], default: 'desc' },
@@ -87,7 +91,7 @@ export const registerLibrary: RegisterModule = (app, deps) => {
       },
     },
     (request): VideoListResult => {
-      const { search, folderId, status, sort = 'addedAt', order = 'desc', offset = 0, limit = 100 } = request.query;
+      const { search, folderId, groupId, excludedFrom, status, sort = 'addedAt', order = 'desc', offset = 0, limit = 100 } = request.query;
       const where: string[] = [];
       const params: (string | number)[] = [];
       for (const word of search?.split(/\s+/).filter(Boolean) ?? []) {
@@ -97,6 +101,14 @@ export const registerLibrary: RegisterModule = (app, deps) => {
       if (folderId !== undefined) {
         where.push('v.folder_id = ?');
         params.push(folderId);
+      }
+      for (const filter of [
+        groupId !== undefined && groupFilter(groupId),
+        excludedFrom !== undefined && excludedFilter(excludedFrom),
+      ]) {
+        if (!filter) continue;
+        where.push(filter.sql);
+        params.push(...filter.params);
       }
       if (status) {
         where.push('v.status = ?');
@@ -117,9 +129,3 @@ export const registerLibrary: RegisterModule = (app, deps) => {
     return video;
   });
 };
-
-function contains(parent: string, child: string): boolean {
-  const base = parent.toLowerCase();
-  const target = child.toLowerCase();
-  return target === base || target.startsWith(base.endsWith(sep) ? base : base + sep);
-}

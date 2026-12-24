@@ -21,7 +21,7 @@ function Folders() {
     },
     onSuccess: async (_, value) => {
       if (typeof value === 'string') setPath('');
-      await Promise.all([queryKeys.folders, queryKeys.videos, queryKeys.duplicates]
+      await Promise.all([queryKeys.folders, queryKeys.folderTree, queryKeys.groups, queryKeys.videos, queryKeys.duplicates]
         .map((queryKey) => client.invalidateQueries({ queryKey })));
     },
   });
@@ -47,7 +47,7 @@ function Folders() {
             </div>
             <button disabled={busy} onClick={() => scan.mutate(folder.id)}>스캔</button>
             <button disabled={busy} className="remove" onClick={() => {
-              if (window.confirm(folder.path + '\n폴더와 영상 기록을 목록에서 제거할까요?\n원본 파일은 지워지지 않습니다.')) {
+              if (window.confirm(folder.path + '\n폴더와 영상 기록을 목록에서 제거할까요?\n영상을 직접 골라 넣은 그룹 정보도 사라집니다.\n원본 파일은 지워지지 않습니다.')) {
                 change.mutate(folder.id);
               }
             }}>제거</button>

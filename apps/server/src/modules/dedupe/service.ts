@@ -1,7 +1,8 @@
-import type { DuplicateGroup, DuplicateKind, DuplicateListResult, DuplicateMember, Video } from '@tvm/shared';
+import type { DuplicateGroup, DuplicateKind, DuplicateListResult, DuplicateMember, GroupFilter, Video } from '@tvm/shared';
 import type { AppDeps, CoreDeps, JobContext } from '../../core/contracts.ts';
 import { transaction } from '../../core/db.ts';
 import { HttpError } from '../../core/errors.ts';
+import { groupFilter } from '../../core/groups.ts';
 import { toVideoItem } from '../../core/videos.ts';
 import type { SimilarVideoInput } from './compare-core.ts';
 import { compareSimilarVideos } from './compare.ts';
@@ -25,6 +26,7 @@ interface DuplicateJoinRow extends Record<string, unknown> {
   group_kind: DuplicateKind;
   member_similarity: number;
   member_is_rep: number;
+  in_group: number;
 }
 
 function loadIgnoredPairs(core: CoreDeps): Set<string> {
@@ -155,26 +157,30 @@ export async function runDedupe(deps: AppDeps, ctx: JobContext): Promise<void> {
   ctx.progress({ message: `완전 일치 ${counts.exact}묶음, 유사 ${counts.similar}묶음` });
 }
 
-/** missing 영상을 제외한 뒤 유효한 묶음을 확보 용량 내림차순으로 반환한다. */
+/**
+ * missing 영상을 제외한 뒤 유효한 묶음을 확보 용량 내림차순으로 반환한다.
+ * 그룹으로 거르면 그 그룹의 영상이 하나라도 있는 묶음을 고르고, 비교할 수 있도록 나머지 영상도 함께 준다.
+ */
 export function listDuplicates(
   core: CoreDeps,
-  query: { kind?: DuplicateKind; offset?: number; limit?: number },
+  query: { kind?: DuplicateKind; groupId?: GroupFilter; offset?: number; limit?: number },
 ): DuplicateListResult {
-  const kindFilter = query.kind ? 'AND g.kind = ?' : '';
+  const inGroup = query.groupId === undefined ? null : groupFilter(query.groupId);
+  const kindFilter = query.kind ? 'AND d.kind = ?' : '';
   const sql = `
-    SELECT g.id AS group_id, g.kind AS group_kind,
+    SELECT d.id AS group_id, d.kind AS group_kind, ${inGroup?.sql ?? '1'} AS in_group,
            m.similarity AS member_similarity, m.is_representative AS member_is_rep,
            v.*, a.video_id AS asset_id, a.cover_source, a.cover_time_sec, a.sprite_info, a.version
-    FROM duplicate_groups g
-    JOIN duplicate_members m ON m.group_id = g.id
+    FROM duplicate_groups d
+    JOIN duplicate_members m ON m.group_id = d.id
     JOIN videos v ON v.id = m.video_id
     LEFT JOIN video_assets a ON a.video_id = v.id
     WHERE v.status <> 'missing' ${kindFilter}
-    ORDER BY g.id ASC
+    ORDER BY d.id ASC
   `;
-  const rows = (
-    query.kind ? core.db.prepare(sql).all(query.kind) : core.db.prepare(sql).all()
-  ) as unknown as DuplicateJoinRow[];
+  const rows = core.db
+    .prepare(sql)
+    .all(...(inGroup?.params ?? []), ...(query.kind ? [query.kind] : [])) as unknown as DuplicateJoinRow[];
 
   const grouped = new Map<number, { kind: DuplicateKind; members: DuplicateMember[] }>();
   for (const row of rows) {
@@ -187,6 +193,7 @@ export function listDuplicates(
       video: toVideoItem(row),
       similarity: row.member_similarity,
       isRepresentative: row.member_is_rep !== 0,
+      ...(inGroup && { inGroup: row.in_group !== 0 }),
     });
   }
 
@@ -194,6 +201,7 @@ export function listDuplicates(
   for (const [id, entry] of grouped) {
     const { members } = entry;
     if (members.length <= 1) continue;
+    if (inGroup && !members.some((member) => member.inGroup)) continue;
 
     if (!members.some((member) => member.isRepresentative)) {
       let bestIdx = 0;

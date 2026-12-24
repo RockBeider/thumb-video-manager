@@ -54,6 +54,19 @@ export function useVideoPages(query: VideoListQuery, pages: readonly number[], j
   };
 }
 
+/** 서버가 한 번에 주는 최대 개수 */
+const MAX_LIMIT = 500;
+
+/** 화면에 불러오지 않은 카드까지 포함해, 목록의 from번째부터 to번째까지 영상 번호를 구한다. */
+export async function fetchIds(query: VideoListQuery, from: number, to: number): Promise<number[]> {
+  const ids: number[] = [];
+  for (let offset = from; offset <= to; offset += MAX_LIMIT) {
+    const { items } = await api.videos({ ...query, offset, limit: Math.min(MAX_LIMIT, to - offset + 1) });
+    ids.push(...items.map((video) => video.id));
+  }
+  return ids;
+}
+
 /** 커버를 바꾼 결과를 다시 요청하지 않고 목록과 상세에 반영한다. */
 export function applyAssets(client: QueryClient, id: number, assets: VideoAssets): void {
   client.setQueryData<VideoItem>(detailKey(id), (video) => video && { ...video, assets });

@@ -5,7 +5,7 @@ import { api } from '../api/client.ts';
 import { queryKeys } from '../api/queries.ts';
 
 const AFFECTED: Record<JobType, readonly (readonly string[])[]> = {
-  scan: [queryKeys.folders, queryKeys.videos, queryKeys.duplicates],
+  scan: [queryKeys.folders, queryKeys.folderTree, queryKeys.groups, queryKeys.videos, queryKeys.duplicates],
   generate: [queryKeys.videos, queryKeys.duplicates, queryKeys.status],
   dedupe: [queryKeys.duplicates],
 };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import type { Folder } from '@tvm/shared';
 import { api } from '../../api/client.ts';
@@ -7,8 +7,9 @@ import { queryKeys } from '../../api/queries.ts';
 import { DetailPanel } from './DetailPanel.tsx';
 import { summarizeJobs } from './jobs.ts';
 import { applyFilters, isFiltered, parseFilters, parseId, toListQuery, withVideo, type Filters } from './query.ts';
+import { SelectionBar } from './SelectionBar.tsx';
 import { Toolbar } from './Toolbar.tsx';
-import { useVideoPages } from './useVideoPages.ts';
+import { fetchIds, useVideoPages } from './useVideoPages.ts';
 import { VideoGrid, type GridHandle } from './VideoGrid.tsx';
 import './library.css';
 
@@ -38,11 +39,44 @@ export function LibraryPage() {
 
   const changeFilters = (patch: Partial<Filters>, options?: { replace: boolean }) => setParams(applyFilters(currentParams(), patch), options);
 
+  // 조건을 바꿔 가며 모을 수 있도록 고른 영상은 조건이 바뀌어도 유지한다.
+  const [selected, setSelected] = useState<ReadonlySet<number> | null>(null);
+  /** Shift로 고를 때의 시작 위치 */
+  const anchor = useRef<number | null>(null);
+  const addRange = useMutation({
+    mutationFn: ({ from, to }: { from: number; to: number }) => fetchIds(listQuery, from, to),
+    onSuccess: (ids) => setSelected((prev) => prev && new Set([...prev, ...ids])),
+  });
+  const select = useEffectEvent((index: number, id: number, range: boolean) => {
+    if (addRange.isPending || list.isStale) return;
+    addRange.reset();
+    const from = anchor.current;
+    anchor.current = index;
+    if (range && from !== null) return addRange.mutate({ from: Math.min(from, index), to: Math.max(from, index) });
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  });
+  const onSelect = useCallback((index: number, id: number, range: boolean) => select(index, id, range), []);
+  const clearSelection = () => {
+    anchor.current = null;
+    setSelected(new Set());
+  };
+  const setSelecting = (selecting: boolean) => {
+    anchor.current = null;
+    addRange.reset();
+    setSelected(selecting ? new Set() : null);
+    if (selecting) close();
+  };
+
   // 조건이 바뀌면 처음부터 보여준다.
   const shownKey = useRef(listKey);
   useEffect(() => {
     if (shownKey.current === listKey) return;
     shownKey.current = listKey;
+    anchor.current = null;
     setActiveIndex(0);
     setPages([0]);
     window.scrollTo(0, 0);
@@ -82,7 +116,8 @@ export function LibraryPage() {
     if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
     // 입력란과 선택 목록에서는 Esc가 각자의 동작을 한다. 모달은 자체 cancel 이벤트로 닫는다.
     if (event.target instanceof HTMLElement && event.target.closest('input, select, dialog:modal')) return;
-    close();
+    if (selected) setSelecting(false);
+    else close();
   });
   useEffect(() => {
     const listener = (event: KeyboardEvent) => onEscape(event);
@@ -94,7 +129,18 @@ export function LibraryPage() {
 
   return (
     <div className="library">
-      <Toolbar filters={filters} folders={folders.data} total={list.total} scanning={jobs.scanning} onChange={changeFilters} />
+      <Toolbar filters={filters} folders={folders.data} total={list.total} scanning={jobs.scanning} selecting={selected !== null} onChange={changeFilters} onSelecting={setSelecting} />
+      {selected && (
+        <SelectionBar
+          selected={selected}
+          total={list.total}
+          loading={addRange.isPending || list.isStale}
+          error={addRange.error}
+          onSelectAll={() => list.total && addRange.mutate({ from: 0, to: list.total - 1 })}
+          onClear={clearSelection}
+          onExit={() => setSelecting(false)}
+        />
+      )}
       {folders.error && (
         <Notice text={`폴더 목록을 불러오지 못했습니다: ${folders.error.message}`} action="다시 시도" onAction={() => void folders.refetch()} />
       )}
@@ -110,12 +156,14 @@ export function LibraryPage() {
             itemAt={list.itemAt}
             activeIndex={activeIndex}
             openId={openId}
+            selected={selected}
             onActive={setActiveIndex}
             onOpen={onOpen}
+            onSelect={onSelect}
             onPages={setPages}
           />
         ) : list.total === 0 ? (
-          <Empty filters={filters} folders={folders.data} scanning={jobs.scanning} onReset={() => changeFilters({ search: '', folderId: null, status: null })} />
+          <Empty filters={filters} folders={folders.data} scanning={jobs.scanning} onReset={() => changeFilters({ search: '', folderId: null, groupId: null, status: null })} />
         ) : (
           !list.error && <p className="empty hint">영상 목록을 불러오는 중입니다.</p>
         )}

@@ -7,6 +7,8 @@ import { GAP, gridLayout, moveIndex, pagesForRows, readableError } from './layou
 
 /** 위에 고정된 상단 메뉴에 카드가 가리지 않도록 비워 두는 높이 */
 const TOPBAR_SPACE = 64;
+/** 고르는 중에는 선택 막대도 상단에 고정된다. */
+const SELECTION_SPACE = 160;
 /** 스크롤 막대를 끌어 지나치는 페이지는 요청하지 않도록 잠시 기다린다. */
 const PAGE_DELAY_MS = 80;
 
@@ -20,15 +22,19 @@ interface Props {
   itemAt: (index: number) => VideoItem | undefined;
   activeIndex: number;
   openId: number | null;
+  /** 여러 영상을 고르는 중이면 고른 영상 번호, 아니면 null */
+  selected: ReadonlySet<number> | null;
   onActive: (index: number) => void;
   onOpen: (id: number) => void;
+  onSelect: (index: number, id: number, range: boolean) => void;
   onPages: (pages: number[]) => void;
 }
 
-export function VideoGrid({ ref, total, itemAt, activeIndex, openId, onActive, onOpen, onPages }: Props) {
+export function VideoGrid({ ref, total, itemAt, activeIndex, openId, selected, onActive, onOpen, onSelect, onPages }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ width: 0, top: 0 });
   const { columns, cardWidth, rowHeight } = gridLayout(box.width);
+  const topSpace = selected ? SELECTION_SPACE : TOPBAR_SPACE;
   const rowCount = Math.ceil(total / columns);
   const active = Math.min(activeIndex, total - 1);
   const activeRow = Math.floor(active / columns);
@@ -52,7 +58,7 @@ export function VideoGrid({ ref, total, itemAt, activeIndex, openId, onActive, o
     estimateSize: () => rowHeight,
     overscan: 2,
     scrollMargin: box.top,
-    scrollPaddingStart: TOPBAR_SPACE,
+    scrollPaddingStart: topSpace,
     scrollPaddingEnd: GAP,
     // 초점이 있는 카드는 화면 밖으로 밀려나도 남겨 둔다. 사라지면 키보드 위치를 잃는다.
     rangeExtractor: (range) => [...new Set([...defaultRangeExtractor(range), activeRow])].filter((row) => row < rowCount).sort((a, b) => a - b),
@@ -107,10 +113,13 @@ export function VideoGrid({ ref, total, itemAt, activeIndex, openId, onActive, o
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       const video = itemAt(active);
-      if (video && !event.repeat) onOpen(video.id);
+      if (video && !event.repeat) {
+        if (selected) onSelect(active, video.id, event.shiftKey);
+        else onOpen(video.id);
+      }
       return;
     }
-    const pageRows = Math.max(1, Math.floor((window.innerHeight - TOPBAR_SPACE) / rowHeight));
+    const pageRows = Math.max(1, Math.floor((window.innerHeight - topSpace) / rowHeight));
     const next = moveIndex(event.key, active, { columns, count: total, pageRows });
     if (next === null) return;
     event.preventDefault();
@@ -120,8 +129,9 @@ export function VideoGrid({ ref, total, itemAt, activeIndex, openId, onActive, o
   return (
     <div
       ref={root}
-      className="grid"
+      className={`grid${selected ? ' selecting' : ''}`}
       role="listbox"
+      aria-multiselectable={selected !== null}
       aria-label="영상 목록"
       style={{ height: Math.max(0, rowCount * rowHeight - GAP) }}
       onKeyDown={onKeyDown}
@@ -143,8 +153,10 @@ export function VideoGrid({ ref, total, itemAt, activeIndex, openId, onActive, o
                 video={video}
                 tabbable={index === active}
                 open={video !== undefined && video.id === openId}
+                selected={selected && video ? selected.has(video.id) : null}
                 onActive={onActive}
                 onOpen={onOpen}
+                onSelect={onSelect}
               />
             );
           }),
@@ -162,11 +174,14 @@ interface CardProps {
   video: VideoItem | undefined;
   tabbable: boolean;
   open: boolean;
+  /** 고르는 중이 아니면 null */
+  selected: boolean | null;
   onActive: (index: number) => void;
   onOpen: (id: number) => void;
+  onSelect: Props['onSelect'];
 }
 
-const Card = memo(function Card({ index, total, width, x, y, video, tabbable, open, onActive, onOpen }: CardProps) {
+const Card = memo(function Card({ index, total, width, x, y, video, tabbable, open, selected, onActive, onOpen, onSelect }: CardProps) {
   const problem = video && problemOf(video);
   return (
     <div
@@ -177,11 +192,16 @@ const Card = memo(function Card({ index, total, width, x, y, video, tabbable, op
       style={{ width, transform: `translate(${x}px, ${y}px)` }}
       data-index={index}
       tabIndex={tabbable ? 0 : -1}
-      aria-selected={open}
+      aria-selected={selected ?? open}
       aria-busy={!video}
       onFocus={() => onActive(index)}
-      onClick={() => video && onOpen(video.id)}
+      onClick={(event) => {
+        if (!video) return;
+        if (selected === null) onOpen(video.id);
+        else onSelect(index, video.id, event.shiftKey);
+      }}
     >
+      {selected !== null && <span className="card-check" aria-hidden="true" />}
       {video ? <VideoThumb key={video.id} video={video} /> : <div className="thumb" />}
       <div className="card-text">
         <div className="card-name" title={video?.fileName}>

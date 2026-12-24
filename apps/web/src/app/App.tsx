@@ -1,5 +1,6 @@
 import { NavLink, Route, Routes } from 'react-router';
 import { DuplicatesPage } from '../features/duplicates/index.tsx';
+import { GroupsPage } from '../features/groups/index.tsx';
 import { LibraryPage } from '../features/library/index.tsx';
 import { SettingsPage } from '../features/settings/index.tsx';
 import { JobBar } from './JobBar.tsx';
@@ -15,6 +16,7 @@ export function App() {
           <NavLink to="/" end>
             영상
           </NavLink>
+          <NavLink to="/groups">그룹</NavLink>
           <NavLink to="/duplicates">중복</NavLink>
           <NavLink to="/settings">설정</NavLink>
         </nav>
@@ -23,6 +25,7 @@ export function App() {
       <main>
         <Routes>
           <Route path="/" element={<LibraryPage />} />
+          <Route path="/groups" element={<GroupsPage />} />
           <Route path="/duplicates" element={<DuplicatesPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<p>페이지를 찾을 수 없습니다.</p>} />

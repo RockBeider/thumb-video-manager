@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 // 배열의 순서가 스키마 버전이다. 배포된 항목은 수정하지 말고 뒤에 추가한다.
@@ -86,6 +87,26 @@ const MIGRATIONS = [
     value TEXT NOT NULL
   );
   `,
+  `
+  CREATE TABLE video_groups (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE group_folders (
+    group_id INTEGER NOT NULL REFERENCES video_groups(id) ON DELETE CASCADE,
+    path TEXT NOT NULL COLLATE NOCASE,
+    PRIMARY KEY (group_id, path)
+  );
+  -- excluded가 0이면 직접 지정한 영상, 1이면 폴더 지정에서 뺀 영상
+  CREATE TABLE group_videos (
+    group_id INTEGER NOT NULL REFERENCES video_groups(id) ON DELETE CASCADE,
+    video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+    excluded INTEGER NOT NULL CHECK (excluded IN (0, 1)),
+    PRIMARY KEY (group_id, video_id)
+  );
+  CREATE INDEX group_videos_video ON group_videos(video_id);
+  `,
 ];
 
 export function openDb(file: string): DatabaseSync {
@@ -95,6 +116,12 @@ export function openDb(file: string): DatabaseSync {
   if (current > MIGRATIONS.length) {
     db.close();
     throw new Error(`DB 버전(${current})이 프로그램이 지원하는 버전(${MIGRATIONS.length})보다 높습니다.`);
+  }
+  if (current > 0 && current < MIGRATIONS.length) {
+    // 새 버전으로 바꾼 DB는 이전 프로그램에서 열리지 않으므로 원래 상태를 남긴다.
+    const backup = `${file}.v${current}.bak`;
+    rmSync(backup, { force: true });
+    db.prepare('VACUUM INTO ?').run(backup);
   }
   for (let v = current; v < MIGRATIONS.length; v++) {
     transaction(db, () => {

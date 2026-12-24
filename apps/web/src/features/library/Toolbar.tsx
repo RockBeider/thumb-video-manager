@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import type { Folder, VideoSort } from '@tvm/shared';
 import { api } from '../../api/client.ts';
+import { GroupSelect } from '../../components/GroupSelect.tsx';
 import { parseId, type Filters } from './query.ts';
 
 const SEARCH_DELAY_MS = 300;
@@ -49,10 +50,12 @@ interface Props {
   folders: Folder[] | undefined;
   total: number | null;
   scanning: boolean;
+  selecting: boolean;
   onChange: OnChange;
+  onSelecting: (selecting: boolean) => void;
 }
 
-export function Toolbar({ filters, folders, total, scanning, onChange }: Props) {
+export function Toolbar({ filters, folders, total, scanning, selecting, onChange, onSelecting }: Props) {
   const scan = useMutation({
     mutationFn: async () => {
       // 작업 대기열이 순서대로 실행하므로 스캔이 끝나기를 기다리지 않는다.
@@ -60,7 +63,7 @@ export function Toolbar({ filters, folders, total, scanning, onChange }: Props) 
       await api.generate();
     },
   });
-  const { folderId, status, sort, order } = filters;
+  const { folderId, groupId, status, sort, order } = filters;
   const knownFolder = folderId === null || !folders || folders.some((folder) => folder.id === folderId);
 
   return (
@@ -76,6 +79,7 @@ export function Toolbar({ filters, folders, total, scanning, onChange }: Props) 
           ))}
           {!knownFolder && <option value={folderId}>제거된 폴더</option>}
         </select>
+        <GroupSelect value={groupId} onChange={(value) => onChange({ groupId: value })} />
         <select
           aria-label="상태"
           value={status ?? ''}
@@ -107,6 +111,9 @@ export function Toolbar({ filters, folders, total, scanning, onChange }: Props) 
         <span className="total" role="status">
           {total !== null && `영상 ${total.toLocaleString()}개`}
         </span>
+        <button aria-pressed={selecting} disabled={!total && !selecting} onClick={() => onSelecting(!selecting)}>
+          선택
+        </button>
         {/* 스캔 중에 다시 누르면 먼저 대기하던 생성 작업과 합쳐져 새 영상의 커버가 빠질 수 있다. */}
         <button className="primary" disabled={!folders?.length || scanning || scan.isPending} onClick={() => scan.mutate()}>
           {scanning ? '스캔 중' : '스캔'}

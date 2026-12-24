@@ -5,11 +5,15 @@ import {
   type DuplicateKind,
   type DuplicateListResult,
   type Folder,
+  type FolderNode,
+  type Group,
+  type GroupFilter,
   type Job,
   type Settings,
   type SystemStatus,
   type TrashResult,
   type VideoAssets,
+  type VideoGroup,
   type VideoItem,
   type VideoListQuery,
   type VideoListResult,
@@ -50,6 +54,16 @@ export const api = {
   revealVideo: (id: number) => send<{ ok: true }>('POST', API.reveal(id)),
   trashVideos: (ids: number[]) => send<TrashResult>('POST', API.trash, { ids }),
 
+  groups: () => request<Group[]>(API.groups),
+  addGroup: (name: string) => send<Group>('POST', API.groups, { name }),
+  renameGroup: (id: number, name: string) => send<Group>('PATCH', API.group(id), { name }),
+  removeGroup: (id: number) => send<{ ok: true }>('DELETE', API.group(id)),
+  setGroupFolder: (id: number, path: string, included: boolean) => send<Group>('POST', API.groupFolders(id), { path, included }),
+  setGroupVideos: (id: number, videoIds: number[], included: boolean) =>
+    send<{ changed: number }>('POST', API.groupVideos(id), { videoIds, included }),
+  videoGroups: (id: number) => request<VideoGroup[]>(API.videoGroups(id)),
+  folderTree: () => request<FolderNode[]>(API.folderTree),
+
   generate: (options: { videoIds?: number[]; force?: boolean } = {}) => send<Job>('POST', API.generate, options),
   coverCandidates: (id: number) => request<CoverCandidate[]>(API.coverCandidates(id)),
   setCoverTime: (id: number, timeSec: number) => send<VideoAssets>('POST', API.cover(id), { timeSec }),
@@ -57,7 +71,7 @@ export const api = {
     request<VideoAssets>(API.cover(id), { method: 'PUT', body: image, headers: { 'Content-Type': image.type } }),
 
   dedupe: () => send<Job>('POST', API.dedupe),
-  duplicates: (query: { kind?: DuplicateKind; offset?: number; limit?: number } = {}) =>
+  duplicates: (query: { kind?: DuplicateKind; groupId?: GroupFilter; offset?: number; limit?: number } = {}) =>
     request<DuplicateListResult>(withQuery(API.duplicates, query)),
   ignoreDuplicate: (groupId: number) => send<{ ok: true }>('POST', API.ignoreDuplicate(groupId)),
 

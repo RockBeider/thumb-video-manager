@@ -179,6 +179,7 @@ export function DuplicateGroupCard({
                   />
                   <span>{isSelected ? '휴지통 이동 예정' : '남김'}</span>
                 </label>
+                {member.inGroup === false && <span className="dup-pill dup-pill-outside">그룹 밖</span>}
                 {member.isRepresentative && <span className="dup-pill dup-pill-rep">대표</span>}
               </div>
 

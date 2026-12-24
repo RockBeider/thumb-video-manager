@@ -61,6 +61,9 @@ export type VideoSort = 'addedAt' | 'fileName' | 'sizeBytes' | 'durationSec';
 export interface VideoListQuery {
   search?: string;
   folderId?: number;
+  groupId?: GroupFilter;
+  /** 폴더 지정으로 이 그룹에 들어왔지만 직접 제외한 영상만 */
+  excludedFrom?: number;
   status?: VideoStatus;
   sort?: VideoSort;
   order?: 'asc' | 'desc';
@@ -80,6 +83,40 @@ export interface CoverCandidate {
   score: number;
 }
 
+// ---------- 그룹 ----------
+/** 사용자가 이름을 붙인 영상 구분. 중복 묶음(DuplicateGroup)과는 다르다. */
+export interface Group {
+  id: number;
+  name: string;
+  /** 하위 폴더와 이후에 추가되는 영상까지 모두 포함한다. */
+  folders: string[];
+  videoCount: number;
+  /** 지정한 폴더 안에 있지만 직접 제외한 영상 수 */
+  excludedCount: number;
+}
+
+/** 그룹 번호, 또는 어느 그룹에도 속하지 않은 영상 */
+export type GroupFilter = number | 'none';
+
+/** video: 직접 지정, folder: 폴더 지정으로 포함, excluded: 폴더 지정에서 제외, none: 속하지 않음 */
+export type VideoGroupState = 'video' | 'folder' | 'excluded' | 'none';
+
+export interface VideoGroup {
+  id: number;
+  name: string;
+  state: VideoGroupState;
+}
+
+/** 등록한 폴더와, 영상이 있는 하위 폴더. 상위 폴더 바로 뒤에 하위 폴더가 온다. */
+export interface FolderNode {
+  path: string;
+  name: string;
+  /** 등록한 폴더가 0 */
+  depth: number;
+  /** 하위 폴더의 영상까지 센다. */
+  videoCount: number;
+}
+
 // ---------- 중복 ----------
 /** exact: 전체 해시까지 같은 파일, similar: 장면이 유사한 영상 */
 export type DuplicateKind = 'exact' | 'similar';
@@ -89,6 +126,8 @@ export interface DuplicateMember {
   /** 대표 영상과의 유사도 0~1. 대표 자신은 1 */
   similarity: number;
   isRepresentative: boolean;
+  /** 그룹으로 걸러 조회했을 때만 있다. 비교를 위해 함께 보여주는 그룹 밖 영상은 false */
+  inGroup?: boolean;
 }
 
 export interface DuplicateGroup {
@@ -178,8 +217,15 @@ export const API = {
   coverCandidates: (id: number) => `/api/videos/${id}/cover-candidates`, // GET CoverCandidate[]
   sprite: (id: number) => `/api/videos/${id}/sprite`, // GET 이미지
 
+  groups: '/api/groups', //                       GET Group[] / POST {name} -> Group
+  group: (id: number) => `/api/groups/${id}`, //  PATCH {name} -> Group / DELETE (영상과 파일은 그대로)
+  groupFolders: (id: number) => `/api/groups/${id}/folders`, // POST {path, included} -> Group
+  groupVideos: (id: number) => `/api/groups/${id}/videos`, //   POST {videoIds, included} -> {changed}
+  videoGroups: (id: number) => `/api/videos/${id}/groups`, //   GET VideoGroup[]. 모든 그룹과의 관계
+  folderTree: '/api/folder-tree', //              GET FolderNode[]
+
   dedupe: '/api/dedupe', //                       POST -> Job
-  duplicates: '/api/duplicates', //               GET {kind?, offset?, limit?} -> DuplicateListResult
+  duplicates: '/api/duplicates', //               GET {kind?, groupId?, offset?, limit?} -> DuplicateListResult
   ignoreDuplicate: (groupId: number) => `/api/duplicates/${groupId}/ignore`, // POST: 이 묶음은 중복이 아님
 
   settings: '/api/settings', //                   GET Settings / PATCH Partial<Settings> -> Settings

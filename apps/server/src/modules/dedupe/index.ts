@@ -1,5 +1,6 @@
-import { API, type DuplicateKind } from '@tvm/shared';
+import { API, type DuplicateKind, type GroupFilter } from '@tvm/shared';
 import type { RegisterModule } from '../../core/contracts.ts';
+import { groupIdSchema } from '../../core/groups.ts';
 import { ignoreDuplicateGroup, listDuplicates, runDedupe } from './service.ts';
 
 export { createFrameHasher } from './phash.ts';
@@ -11,7 +12,7 @@ export const registerDedupe: RegisterModule = (app, deps) => {
     deps.jobs.enqueue('dedupe', '중복 검사', (ctx) => runDedupe(deps, ctx), 'dedupe'),
   );
 
-  app.get<{ Querystring: { kind?: DuplicateKind; offset?: number; limit?: number } }>(
+  app.get<{ Querystring: { kind?: DuplicateKind; groupId?: GroupFilter; offset?: number; limit?: number } }>(
     API.duplicates,
     {
       schema: {
@@ -19,6 +20,7 @@ export const registerDedupe: RegisterModule = (app, deps) => {
           type: 'object',
           properties: {
             kind: { enum: ['exact', 'similar'] },
+            groupId: groupIdSchema,
             offset: { type: 'integer', minimum: 0, default: 0 },
             limit: { type: 'integer', minimum: 1, maximum: 500, default: 100 },
           },

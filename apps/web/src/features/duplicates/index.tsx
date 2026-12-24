@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DuplicateGroup, Job, VideoItem } from '@tvm/shared';
+import type { DuplicateGroup, GroupFilter, Job, VideoItem } from '@tvm/shared';
 import { api } from '../../api/client.ts';
 import { queryKeys } from '../../api/queries.ts';
 import { formatBytes } from '../../components/format.ts';
+import { GroupSelect } from '../../components/GroupSelect.tsx';
 import { DuplicateGroupCard } from './DuplicateGroupCard.tsx';
 import './duplicates.css';
 import {
@@ -43,6 +44,12 @@ function formatJobProgress(job: Job): string {
 export function DuplicatesPage() {
   const client = useQueryClient();
   const [kindFilter, setKindFilter] = useState<DuplicateFilter>('all');
+  const [groupFilter, setGroupFilter] = useState<GroupFilter | null>(null);
+  const isFiltered = kindFilter !== 'all' || groupFilter !== null;
+  const filterQuery = {
+    ...(kindFilter !== 'all' && { kind: kindFilter }),
+    ...(groupFilter !== null && { groupId: groupFilter }),
+  };
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(() => createInitialSelection());
   const [hadGroupsInSession, setHadGroupsInSession] = useState(false);
@@ -59,36 +66,26 @@ export function DuplicatesPage() {
 
   const offset = (page - 1) * PAGE_SIZE;
   const pageQuery = useQuery({
-    queryKey: [...queryKeys.duplicates, 'page', kindFilter, offset, PAGE_SIZE],
-    queryFn: () =>
-      api.duplicates({
-        ...(kindFilter !== 'all' ? { kind: kindFilter } : {}),
-        offset,
-        limit: PAGE_SIZE,
-      }),
+    queryKey: [...queryKeys.duplicates, 'page', filterQuery, offset, PAGE_SIZE],
+    queryFn: () => api.duplicates({ ...filterQuery, offset, limit: PAGE_SIZE }),
   });
 
   const total = pageQuery.data?.total ?? 0;
   const groups = useMemo(() => pageQuery.data?.groups ?? [], [pageQuery.data]);
 
   const summaryQuery = useQuery({
-    queryKey: [...queryKeys.duplicates, 'summary', kindFilter],
-    queryFn: () =>
-      api.duplicates({
-        ...(kindFilter !== 'all' ? { kind: kindFilter } : {}),
-        offset: 0,
-        limit: SUMMARY_LIMIT,
-      }),
+    queryKey: [...queryKeys.duplicates, 'summary', filterQuery],
+    queryFn: () => api.duplicates({ ...filterQuery, offset: 0, limit: SUMMARY_LIMIT }),
     enabled: total > PAGE_SIZE,
   });
 
   const probeQuery = useQuery({
     queryKey: [...queryKeys.duplicates, 'probe'],
     queryFn: () => api.duplicates({ offset: 0, limit: 1 }),
-    enabled: kindFilter !== 'all' && pageQuery.isSuccess && total === 0,
+    enabled: isFiltered && pageQuery.isSuccess && total === 0,
   });
 
-  const unfilteredTotal = kindFilter === 'all' ? total : (probeQuery.data?.total ?? 0);
+  const unfilteredTotal = isFiltered ? (probeQuery.data?.total ?? 0) : total;
 
   useEffect(() => {
     if (total > 0 || unfilteredTotal > 0) setHadGroupsInSession(true);
@@ -123,7 +120,7 @@ export function DuplicatesPage() {
     activeDedupeJob,
     latestDedupeJob,
     groupsCount: groups.length,
-    kindFilter,
+    isFiltered,
     unfilteredTotal,
     hadGroupsInSession,
   });
@@ -178,7 +175,7 @@ export function DuplicatesPage() {
         return next;
       });
       await Promise.all(
-        [queryKeys.duplicates, queryKeys.videos, queryKeys.folders, queryKeys.status].map((queryKey) =>
+        [queryKeys.duplicates, queryKeys.videos, queryKeys.folders, queryKeys.folderTree, queryKeys.groups, queryKeys.status].map((queryKey) =>
           client.invalidateQueries({ queryKey }),
         ),
       );
@@ -208,9 +205,10 @@ export function DuplicatesPage() {
     trashMutation.isPending ||
     ignoreMutation.isPending;
 
-  const handleFilterChange = (next: DuplicateFilter) => {
-    if (next === kindFilter) return;
-    setKindFilter(next);
+  const changeFilter = (kind: DuplicateFilter, group: GroupFilter | null) => {
+    if (kind === kindFilter && group === groupFilter) return;
+    setKindFilter(kind);
+    setGroupFilter(group);
     setPage(1);
     setSelectedIds(createInitialSelection());
   };
@@ -259,7 +257,7 @@ export function DuplicatesPage() {
         <div className="dup-header-actions">
           <div className="dup-stats" aria-label="중복 검사 요약">
             <div className="dup-stat">
-              <span>{kindFilter === 'all' ? '전체 묶음' : '필터 묶음'}</span>
+              <span>{isFiltered ? '필터 묶음' : '전체 묶음'}</span>
               <strong>{pageQuery.isSuccess ? `${summary.groupCount.toLocaleString()}개` : '-'}</strong>
             </div>
             <div className="dup-stat">
@@ -374,11 +372,12 @@ export function DuplicatesPage() {
               key={item.value}
               type="button"
               aria-pressed={kindFilter === item.value}
-              onClick={() => handleFilterChange(item.value)}
+              onClick={() => changeFilter(item.value, groupFilter)}
             >
               {item.label}
             </button>
           ))}
+          <GroupSelect value={groupFilter} onChange={(group) => changeFilter(kindFilter, group)} />
         </div>
         <div className="dup-legend" aria-label="비교 표시 안내">
           <span>
@@ -390,6 +389,13 @@ export function DuplicatesPage() {
           <span>스프라이트 위에 마우스나 방향키를 움직이면 같은 비율의 장면을 함께 비교합니다.</span>
         </div>
       </div>
+
+      {groupFilter !== null && viewState === 'list' && (
+        <p className="dup-muted">
+          고른 그룹의 영상이 하나라도 있는 묶음입니다. <span className="dup-pill dup-pill-outside">그룹 밖</span> 표시가 있는 영상은 비교를 위해 함께
+          보여주며, 모두 선택할 때 함께 선택됩니다.
+        </p>
+      )}
 
       {viewState === 'loading' && (
         <section className="dup-state" role="status">
@@ -448,9 +454,9 @@ export function DuplicatesPage() {
 
       {viewState === 'empty-filter' && (
         <section className="dup-state">
-          <h2>선택한 유형의 중복 묶음이 없습니다</h2>
+          <h2>조건에 맞는 중복 묶음이 없습니다</h2>
           <p className="dup-muted">다른 필터를 선택하거나 전체 보기에서 중복 묶음을 확인하세요.</p>
-          <button type="button" onClick={() => handleFilterChange('all')}>
+          <button type="button" onClick={() => changeFilter('all', null)}>
             전체 보기
           </button>
         </section>

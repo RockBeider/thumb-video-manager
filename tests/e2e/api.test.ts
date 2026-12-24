@@ -23,6 +23,18 @@ const CASES: Record<keyof typeof API, [method: 'GET' | 'POST' | 'PUT' | 'PATCH' 
   ],
   coverCandidates: [['GET', API.coverCandidates(NONE), null, 404]],
   sprite: [['GET', API.sprite(NONE), null, 404]],
+  groups: [
+    ['GET', API.groups, null, 200],
+    ['POST', API.groups, { name: ' ' }, 400],
+  ],
+  group: [
+    ['PATCH', API.group(NONE), { name: 'a' }, 404],
+    ['DELETE', API.group(NONE), null, 404],
+  ],
+  groupFolders: [['POST', API.groupFolders(NONE), { path: 'C:\\a', included: true }, 404]],
+  groupVideos: [['POST', API.groupVideos(NONE), { videoIds: [NONE], included: true }, 404]],
+  videoGroups: [['GET', API.videoGroups(NONE), null, 404]],
+  folderTree: [['GET', API.folderTree, null, 200]],
   dedupe: [['POST', API.dedupe, null, 200]],
   duplicates: [['GET', API.duplicates, null, 200]],
   ignoreDuplicate: [['POST', API.ignoreDuplicate(NONE), null, 404]],

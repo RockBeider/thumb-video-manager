@@ -11,6 +11,7 @@ import { createPaths } from './core/paths.ts';
 import { createSettingsStore } from './core/settings.ts';
 import { createVideoReader } from './core/videos.ts';
 import { createFrameHasher, registerDedupe } from './modules/dedupe/index.ts';
+import { registerGroups } from './modules/groups/index.ts';
 import { registerLibrary } from './modules/library/index.ts';
 import { createFrameExtractor, registerMedia } from './modules/media/index.ts';
 import { registerSystem } from './modules/system/index.ts';
@@ -55,6 +56,7 @@ export async function createApp({ dataDir, logger = false, overrides = {} }: App
   registerLocalOnly(app);
   registerJobRoutes(app, deps.jobs);
   registerLibrary(app, deps);
+  registerGroups(app, deps);
   registerMedia(app, deps);
   registerDedupe(app, deps);
   registerSystem(app, deps);

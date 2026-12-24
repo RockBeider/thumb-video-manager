@@ -5,6 +5,8 @@ import type { Folder } from '@tvm/shared';
 import { api } from '../../api/client.ts';
 import { queryKeys } from '../../api/queries.ts';
 import { DetailPanel } from './DetailPanel.tsx';
+import { GroupGrid } from './GroupGrid.tsx';
+import { useLibraryView } from './useLibraryView.ts';
 import { summarizeJobs } from './jobs.ts';
 import { applyFilters, isFiltered, parseFilters, parseId, toListQuery, withVideo, type Filters } from './query.ts';
 import { SelectionBar } from './SelectionBar.tsx';
@@ -23,6 +25,8 @@ export function LibraryPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const filters = parseFilters(params);
+  const view = useLibraryView();
+  const overview = view.grouped && filters.groupId === null;
   const listQuery = toListQuery(filters);
   const listKey = JSON.stringify(listQuery);
   const openId = parseId(params.get('video'));
@@ -129,7 +133,7 @@ export function LibraryPage() {
 
   return (
     <div className="library">
-      <Toolbar filters={filters} folders={folders.data} total={list.total} scanning={jobs.scanning} selecting={selected !== null} onChange={changeFilters} onSelecting={setSelecting} />
+      <Toolbar view={view} filters={filters} folders={folders.data} total={list.total} scanning={jobs.scanning} selecting={selected !== null} onChange={changeFilters} onSelecting={setSelecting} />
       {selected && (
         <SelectionBar
           selected={selected}
@@ -149,9 +153,12 @@ export function LibraryPage() {
         <Notice key={id} text={text} action="닫기" onAction={() => setDismissed((ids) => [...ids, id])} />
       ))}
       <div className={`content${openId !== null ? ' with-detail' : ''}${list.isStale ? ' stale' : ''}`}>
-        {list.total ? (
+        {overview ? (
+          <GroupGrid query={listQuery} size={view.size} onOpen={(groupId) => changeFilters({ groupId })} />
+        ) : list.total ? (
           <VideoGrid
             ref={grid}
+            size={view.size}
             total={list.total}
             itemAt={list.itemAt}
             activeIndex={activeIndex}

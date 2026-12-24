@@ -99,6 +99,36 @@ test('그룹에 폴더와 영상을 지정하고, 일부를 제외하고, 그룹
     await cards('beach.mp4', 'hill.mp4');
   });
 
+  await step('보기 설정을 기억하고 검색 결과에 맞춰 그룹별 개수와 대표 영상을 보여준다', async () => {
+    await choose('.view-options select', '크게');
+    await browser.click({ css: '.view-options button', text: '그룹별 보기' });
+    await browser.find({ css: '.group-card:has(img)', text: '영상 3개' });
+    await browser.find({ css: '.group-card', text: '영상 0개' });
+    await browser.goto(server.url);
+    await browser.find({ css: '.group-card:has(img)', text: '영상 2개' });
+    assert.equal(await browser.evaluate(() => document.querySelector<HTMLSelectElement>('.view-options select')?.value), 'large');
+    await browser.fill({ css: '.toolbar input' }, 'hill');
+    await browser.find({ css: '.group-card:has(img)', text: '영상 1개' });
+    await browser.click({ css: '.group-card', text: '여행' });
+    await cards('hill.mp4');
+    await browser.click({ css: '.view-options button', text: '그룹 목록으로' });
+    await browser.fill({ css: '.toolbar input' }, '');
+    await browser.find({ css: '.group-card', text: '영상 3개' });
+    await choose('.sort select', '파일 이름');
+    await browser.click({ css: '.group-card', text: '그룹 없음' });
+    await cards('talk.mp4', 'beach-copy.mp4', 'loose.mp4');
+    assert.equal(await browser.evaluate(() => document.querySelector('.card-name')?.textContent), 'beach-copy.mp4');
+    await browser.click({ css: '.toolbar button', text: '선택' });
+    await browser.click({ css: '.card', text: 'talk.mp4' });
+    await browser.click({ css: '.view-options button', text: '그룹 목록으로' });
+    await browser.click({ css: '.group-card', text: '여행' });
+    await cards('beach.mp4', 'hill.mp4');
+    await browser.find({ css: '.selection-bar strong', text: '1개 선택' });
+    await browser.click({ css: '.selection-bar button', text: '선택 끝내기' });
+    await browser.click({ css: '.view-options button', text: '영상별 보기' });
+    await cards('beach.mp4', 'hill.mp4');
+  });
+
   await step('상세 화면에서 폴더로 들어온 영상 하나만 제외한다', async () => {
     await browser.click({ css: '.card', text: 'hill.mp4' });
     await browser.find({ css: '.video-groups label', text: '폴더 지정으로 포함됨' });

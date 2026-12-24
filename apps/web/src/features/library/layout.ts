@@ -12,8 +12,16 @@ export interface GridLayout {
   rowHeight: number;
 }
 
-export function gridLayout(width: number): GridLayout {
-  const minCard = width < 520 ? 140 : 210;
+export type ThumbSize = 'small' | 'medium' | 'large';
+
+export function minCardWidth(size: ThumbSize, narrow: boolean): number {
+  if (size === 'small') return narrow ? 100 : 150;
+  if (size === 'large') return narrow ? 260 : 320;
+  return narrow ? 140 : 210;
+}
+
+export function gridLayout(width: number, size: ThumbSize = 'medium'): GridLayout {
+  const minCard = minCardWidth(size, width < 520);
   const columns = Math.max(1, Math.floor((width + GAP) / (minCard + GAP)));
   const cardWidth = Math.max(0, (width - GAP * (columns - 1)) / columns);
   return { columns, cardWidth, rowHeight: Math.round((cardWidth * 9) / 16) + TEXT_HEIGHT + GAP };

@@ -1,3 +1,21 @@
+.library .view-options, .library .view-options label, .library .view-options [role=group] {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+}
+.library .view-options label { margin-left: auto; color: var(--muted); }
+.library .view-options button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.library .group-overview { container-type: inline-size; display: grid; gap: 12px; }
+.library .group-overview h2 { font-size: 17px; }
+.library .group-overview a { color: var(--accent); }
+.library .group-grid {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-min, var(--wide-card))), 1fr));
+}
+.library .group-card { padding: 0; overflow: hidden; text-align: left; }
+.library .group-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; padding: 8px; }
+@container (width < 520px) {
+  .library .group-grid { --card-min: var(--narrow-card); }
+}
+
 .library { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .library p, .library h2, .library h3, .library h4 { margin: 0; }
 .library .hint { color: var(--muted); }

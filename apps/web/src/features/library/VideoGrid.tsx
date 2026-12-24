@@ -3,7 +3,7 @@ import { defaultRangeExtractor, useWindowVirtualizer } from '@tanstack/react-vir
 import type { VideoItem } from '@tvm/shared';
 import { formatBytes } from '../../components/format.ts';
 import { VideoThumb } from '../../components/VideoThumb.tsx';
-import { GAP, gridLayout, moveIndex, pagesForRows, readableError } from './layout.ts';
+import { GAP, gridLayout, moveIndex, pagesForRows, readableError, type ThumbSize } from './layout.ts';
 
 /** 위에 고정된 상단 메뉴에 카드가 가리지 않도록 비워 두는 높이 */
 const TOPBAR_SPACE = 64;
@@ -17,6 +17,7 @@ export interface GridHandle {
 }
 
 interface Props {
+  size: ThumbSize;
   ref: Ref<GridHandle>;
   total: number;
   itemAt: (index: number) => VideoItem | undefined;
@@ -30,10 +31,10 @@ interface Props {
   onPages: (pages: number[]) => void;
 }
 
-export function VideoGrid({ ref, total, itemAt, activeIndex, openId, selected, onActive, onOpen, onSelect, onPages }: Props) {
+export function VideoGrid({ ref, size, total, itemAt, activeIndex, openId, selected, onActive, onOpen, onSelect, onPages }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ width: 0, top: 0 });
-  const { columns, cardWidth, rowHeight } = gridLayout(box.width);
+  const { columns, cardWidth, rowHeight } = gridLayout(box.width, size);
   const topSpace = selected ? SELECTION_SPACE : TOPBAR_SPACE;
   const rowCount = Math.ceil(total / columns);
   const active = Math.min(activeIndex, total - 1);

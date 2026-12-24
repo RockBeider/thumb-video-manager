@@ -4,6 +4,8 @@ import type { Folder, VideoSort } from '@tvm/shared';
 import { api } from '../../api/client.ts';
 import { GroupSelect } from '../../components/GroupSelect.tsx';
 import { parseId, type Filters } from './query.ts';
+import type { ThumbSize } from './layout.ts';
+import type { useLibraryView } from './useLibraryView.ts';
 
 const SEARCH_DELAY_MS = 300;
 
@@ -46,6 +48,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: OnChange }) {
 }
 
 interface Props {
+  view: ReturnType<typeof useLibraryView>;
   filters: Filters;
   folders: Folder[] | undefined;
   total: number | null;
@@ -55,7 +58,7 @@ interface Props {
   onSelecting: (selecting: boolean) => void;
 }
 
-export function Toolbar({ filters, folders, total, scanning, selecting, onChange, onSelecting }: Props) {
+export function Toolbar({ view, filters, folders, total, scanning, selecting, onChange, onSelecting }: Props) {
   const scan = useMutation({
     mutationFn: async () => {
       // 작업 대기열이 순서대로 실행하므로 스캔이 끝나기를 기다리지 않는다.
@@ -79,7 +82,9 @@ export function Toolbar({ filters, folders, total, scanning, selecting, onChange
           ))}
           {!knownFolder && <option value={folderId}>제거된 폴더</option>}
         </select>
-        <GroupSelect value={groupId} onChange={(value) => onChange({ groupId: value })} />
+        {(!view.grouped || groupId !== null) && (
+          <GroupSelect value={groupId} onChange={(value) => onChange({ groupId: value })} />
+        )}
         <select
           aria-label="상태"
           value={status ?? ''}
@@ -118,6 +123,26 @@ export function Toolbar({ filters, folders, total, scanning, selecting, onChange
         <button className="primary" disabled={!folders?.length || scanning || scan.isPending} onClick={() => scan.mutate()}>
           {scanning ? '스캔 중' : '스캔'}
         </button>
+      </div>
+      <div className="view-options">
+        <div role="group" aria-label="보기 방식">
+          <button aria-pressed={!view.grouped} onClick={() => view.update({ grouped: false })}>영상별 보기</button>
+          <button aria-pressed={view.grouped} onClick={() => {
+            view.update({ grouped: true });
+            if (groupId !== null) onChange({ groupId: null });
+          }}>그룹별 보기</button>
+        </div>
+        {view.grouped && groupId !== null && (
+          <button onClick={() => onChange({ groupId: null })}>그룹 목록으로</button>
+        )}
+        <label>
+          썸네일 크기
+          <select value={view.size} onChange={(event) => view.update({ size: event.target.value as ThumbSize })}>
+            <option value="small">작게</option>
+            <option value="medium">보통</option>
+            <option value="large">크게</option>
+          </select>
+        </label>
       </div>
       {scan.error && (
         <p className="notice" role="alert">

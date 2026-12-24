@@ -40,6 +40,16 @@ test('너비에 맞춰 열 수를 정한다', () => {
   assert.ok(gridLayout(1200).rowHeight > 0);
 });
 
+test('썸네일을 키우면 열 수가 줄고 행 높이가 늘어난다', () => {
+  for (const width of [360, 1200]) {
+    const small = gridLayout(width, 'small');
+    const medium = gridLayout(width);
+    const large = gridLayout(width, 'large');
+    assert.ok(small.columns > medium.columns && medium.columns > large.columns);
+    assert.ok(small.rowHeight < medium.rowHeight && medium.rowHeight < large.rowHeight);
+  }
+});
+
 test('보이는 행에 필요한 페이지만 고른다', () => {
   assert.deepEqual(pagesForRows([0, 1, 2], 5, 10_000), [0]);
   assert.deepEqual(pagesForRows([0, 1000], 5, 10_000), [0, 50]);

@@ -23,6 +23,7 @@
 | T5 영상 목록 화면 | TSK-A4VXVB | `apps/web/src/features/library` | T0 |
 | T6 중복 비교 화면 | TSK-GPC6MB | `apps/web/src/features/duplicates` | T0 |
 | T7 통합 검증 | TSK-AANQM3 | `tests/e2e` | T1~T6, T3-1 |
+| T8 네트워크 드라이브 정리 | TSK-K71JPG | 착수 시 계획서에서 확정 | T7 |
 
 T2~T6은 동시에 진행할 수 있다. 상세는 `docs/tasks/T<번호>-*.md`에 있다.
 

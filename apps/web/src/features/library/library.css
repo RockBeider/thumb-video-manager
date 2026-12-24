@@ -1,8 +1,3 @@
-.library .view-options, .library .view-options label, .library .view-options [role=group] {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
-}
-.library .view-options label { margin-left: auto; color: var(--muted); }
-.library .view-options button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
 .library .group-overview { container-type: inline-size; display: grid; gap: 12px; }
 .library .group-overview h2 { font-size: 17px; }
 .library .group-overview a { color: var(--accent); }
@@ -24,13 +19,28 @@
 .library button:hover:enabled { border-color: var(--accent); }
 
 .library .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.library .toolbar input { flex: 1 1 200px; min-width: 0; }
-.library .toolbar select { max-width: 240px; text-overflow: ellipsis; }
-.library .toolbar button { white-space: nowrap; }
+.library .toolbar input { flex: 1 1 144px; min-width: 0; }
+.library .toolbar select { max-width: clamp(130px, 10vw, 240px); text-overflow: ellipsis; }
+.library .toolbar :is(button, select) { padding-inline: 8px; white-space: nowrap; }
 .library .sort { display: flex; gap: 4px; }
+.library .view-options, .library .view-options label, .library .view-options [role=group], .library .toolbar-actions {
+  display: flex; align-items: center; gap: 6px; white-space: nowrap;
+}
+.library .view-options { flex-wrap: wrap; }
+.library .view-options label { color: var(--muted); }
+.library .toolbar-actions { margin-left: auto; gap: 8px; }
 .library .total { color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.library .toolbar button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.library .toolbar button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+@media (min-width: 1500px) {
+  .library .view-options { border-inline: 1px solid var(--border); padding-inline: 10px; }
+}
+@media (min-width: 1200px) and (max-width: 1499px) {
+  .library .toolbar, .library .toolbar-actions { gap: 5px; }
+  .library .toolbar :is(button, select) { padding-inline: 5px; }
+  .library .toolbar input { flex-basis: 120px; }
+  .library .toolbar > select { max-width: 124px; }
+}
 
 /* 목록을 내려도 고른 수와 동작이 보이도록 상단 메뉴 아래에 고정한다. */
 .library .selection-bar { position: sticky; top: 50px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); }

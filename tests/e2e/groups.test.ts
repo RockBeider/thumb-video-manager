@@ -111,6 +111,14 @@ test('그룹에 폴더와 영상을 지정하고, 일부를 제외하고, 그룹
     await browser.find({ css: '.group-card:has(img)', text: '영상 1개' });
     await browser.click({ css: '.group-card', text: '여행' });
     await cards('hill.mp4');
+    assert.equal(await browser.evaluate(() => {
+      const controls = document.querySelectorAll('.toolbar input, .toolbar select, .toolbar button, .toolbar .total');
+      const centers = [...controls].map((el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      });
+      return Math.max(...centers) - Math.min(...centers) < 2;
+    }), true, '그룹 안에서도 검색부터 스캔까지 한 줄로 정렬한다');
     await browser.click({ css: '.view-options button', text: '그룹 목록으로' });
     await browser.fill({ css: '.toolbar input' }, '');
     await browser.find({ css: '.group-card', text: '영상 3개' });
@@ -166,7 +174,10 @@ test('그룹에 폴더와 영상을 지정하고, 일부를 제외하고, 그룹
     await browser.find({ css: '.dup-group' });
     await choose('.dup-filters select', '회사');
     await browser.find({ css: '.dup-card', text: 'beach-copy.mp4' });
-    const outside = () => browser.evaluate(() => [...document.querySelectorAll('.dup-card:has(.dup-pill-outside) h3')].map((el) => el.textContent));
+    // 같은 영상이 유사 영상 묶음에도 포함될 수 있으므로 복사본이 있는 완전 일치 묶음만 확인한다.
+    const outside = () => browser.evaluate(() =>
+      [...document.querySelectorAll('.dup-group[aria-label^="완전 일치"] .dup-card:has(.dup-pill-outside) h3')].map((el) => el.textContent),
+    );
     await browser.waitFor('그룹 밖 표시', async () => (await outside()).join() === 'beach.mp4');
   });
 

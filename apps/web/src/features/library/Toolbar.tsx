@@ -113,36 +113,38 @@ export function Toolbar({ view, filters, folders, total, scanning, selecting, on
             {order === 'asc' ? '오름차순' : '내림차순'}
           </button>
         </div>
-        <span className="total" role="status">
-          {total !== null && `영상 ${total.toLocaleString()}개`}
-        </span>
-        <button aria-pressed={selecting} disabled={!total && !selecting} onClick={() => onSelecting(!selecting)}>
-          선택
-        </button>
-        {/* 스캔 중에 다시 누르면 먼저 대기하던 생성 작업과 합쳐져 새 영상의 커버가 빠질 수 있다. */}
-        <button className="primary" disabled={!folders?.length || scanning || scan.isPending} onClick={() => scan.mutate()}>
-          {scanning ? '스캔 중' : '스캔'}
-        </button>
-      </div>
-      <div className="view-options">
-        <div role="group" aria-label="보기 방식">
-          <button aria-pressed={!view.grouped} onClick={() => view.update({ grouped: false })}>영상별 보기</button>
-          <button aria-pressed={view.grouped} onClick={() => {
-            view.update({ grouped: true });
-            if (groupId !== null) onChange({ groupId: null });
-          }}>그룹별 보기</button>
+        <div className="view-options">
+          <div role="group" aria-label="보기 방식">
+            <button aria-pressed={!view.grouped} onClick={() => view.update({ grouped: false })}>영상별 보기</button>
+            <button aria-pressed={view.grouped} onClick={() => {
+              view.update({ grouped: true });
+              if (groupId !== null) onChange({ groupId: null });
+            }}>그룹별 보기</button>
+          </div>
+          {view.grouped && groupId !== null && (
+            <button onClick={() => onChange({ groupId: null })}>그룹 목록으로</button>
+          )}
+          <label>
+            썸네일 크기
+            <select value={view.size} onChange={(event) => view.update({ size: event.target.value as ThumbSize })}>
+              <option value="small">작게</option>
+              <option value="medium">보통</option>
+              <option value="large">크게</option>
+            </select>
+          </label>
         </div>
-        {view.grouped && groupId !== null && (
-          <button onClick={() => onChange({ groupId: null })}>그룹 목록으로</button>
-        )}
-        <label>
-          썸네일 크기
-          <select value={view.size} onChange={(event) => view.update({ size: event.target.value as ThumbSize })}>
-            <option value="small">작게</option>
-            <option value="medium">보통</option>
-            <option value="large">크게</option>
-          </select>
-        </label>
+        <div className="toolbar-actions">
+          <span className="total" role="status">
+            {total !== null && `영상 ${total.toLocaleString()}개`}
+          </span>
+          <button aria-pressed={selecting} disabled={!total && !selecting} onClick={() => onSelecting(!selecting)}>
+            선택
+          </button>
+          {/* 스캔 중에 다시 누르면 먼저 대기하던 생성 작업과 합쳐져 새 영상의 커버가 빠질 수 있다. */}
+          <button className="primary" disabled={!folders?.length || scanning || scan.isPending} onClick={() => scan.mutate()}>
+            {scanning ? '스캔 중' : '스캔'}
+          </button>
+        </div>
       </div>
       {scan.error && (
         <p className="notice" role="alert">

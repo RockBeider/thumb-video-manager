@@ -167,6 +167,14 @@ const MIGRATIONS = [
   -- centroid를 만드는 데 쓴 얼굴 수
   ALTER TABLE face_tracks ADD COLUMN face_count INTEGER NOT NULL DEFAULT 0;
   `,
+  `
+  CREATE TABLE video_people (
+    video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    PRIMARY KEY (video_id, person_id)
+  );
+  CREATE INDEX video_people_person ON video_people(person_id, video_id);
+  `,
 ];
 
 /** 얼굴 테이블이 생긴 스키마 버전 */

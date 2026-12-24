@@ -181,6 +181,7 @@ export interface PersonTrack {
 
 export interface PersonDetail extends Person {
   tracks: PersonTrack[];
+  manualVideos: VideoItem[];
 }
 
 /** masked: 둘 다 마스크를 쓴 등장만 있는 쌍, bare: 나머지 */
@@ -206,9 +207,11 @@ export interface SuggestionListResult {
 /** none: 분석 전, stale: 분석한 뒤 원본이 바뀜, excluded: 사용자가 분석에서 제외 */
 export type FaceScanState = 'none' | 'done' | 'stale' | 'excluded';
 
+export type PersonTag = { personId: number } | { name: string };
+
 export interface VideoPeople {
   state: FaceScanState;
-  people: { person: Person; faces: FaceRef[] }[];
+  people: { person: Person; faces: FaceRef[]; manual: boolean }[];
 }
 
 // ---------- 작업 ----------
@@ -266,6 +269,7 @@ export interface SystemStatus {
   cacheBytes: number;
   /** 얼굴 이미지와 특징값 */
   faceBytes: number;
+  manualTagCount: number;
 }
 
 export interface TrashResult {
@@ -312,7 +316,8 @@ export const API = {
   excludeFaces: '/api/faces/exclude', //          POST {faceIds, excluded} -> {changed}
   peopleExclusions: '/api/people/exclusions', //  POST {videoIds, excluded} -> {changed}. 제외하면 얼굴 데이터를 지운다
   peopleData: '/api/people/data', //              DELETE 모든 얼굴 데이터. 제외 목록은 남는다. 얼굴이 든 이전 DB 백업도 지운다
-  videoPeople: (id: number) => `/api/videos/${id}/people`, // GET VideoPeople
+  videoPeople: (id: number) => `/api/videos/${id}/people`, // GET VideoPeople / POST PersonTag -> Person
+  videoPerson: (id: number, personId: number) => `/api/videos/${id}/people/${personId}`, // DELETE 직접 지정 해제
   faceSheet: (id: number) => `/api/videos/${id}/faces`, //    GET 이미지
 
   settings: '/api/settings', //                   GET Settings / PATCH Partial<Settings> -> Settings

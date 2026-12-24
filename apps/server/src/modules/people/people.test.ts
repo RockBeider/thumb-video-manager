@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { API, FACE_SHEET, type Job, type Person, type PersonDetail, type SuggestionListResult, type SystemStatus, type VideoListResult, type VideoPeople } from '@tvm/shared';
 import type { DetectedFace, FaceEngine, FrameExtractor } from '../../core/contracts.ts';
+import { openDb } from '../../core/db.ts';
 import { createTestApp } from '../../core/testing.ts';
 import { assignPeople, sharedScenePairs } from './assign.ts';
 import { normalize } from './engine.ts';
@@ -234,9 +236,92 @@ test('그룹의 영상만 분석할 수 있다', async (t) => {
   assert.deepEqual((await ctx.analyze({ groupId: id })).seen, ['2-b.mp4']);
 });
 
+test('버전 4 DB를 백업하고 기존 인물과 영상에 직접 지정을 추가할 수 있다', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tvm-people-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'library.sqlite');
+  const old = openDb(file);
+  old.exec(`
+    DROP TABLE video_people;
+    PRAGMA user_version = 4;
+    INSERT INTO folders VALUES (1, 'videos', 0, NULL);
+    INSERT INTO videos (folder_id, path, file_name, size_bytes, mtime_ms, added_at) VALUES (1, 'videos/a.mp4', 'a.mp4', 1, 0, 0);
+    INSERT INTO people (name, created_at) VALUES ('기존 인물', 0);
+  `);
+  old.close();
+  const db = openDb(file);
+  try {
+    assert.ok(existsSync(`${file}.v4.bak`));
+    db.exec('INSERT INTO video_people VALUES (1, 1)');
+    assert.equal(db.prepare('SELECT name FROM people JOIN video_people ON person_id = people.id').get()!.name, '기존 인물');
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    db.close();
+  }
+});
+
+test('미분석 영상에 인물을 만들어 지정하고 재분석, 제외, 합치기, 해제를 거친다', async (t) => {
+  const ctx = await setup(t, ['1-.mp4', '2-.mp4']);
+  const a = ctx.id('1-.mp4');
+  const b = ctx.id('2-.mp4');
+  const url = API.videoPeople(a);
+  for (const body of [{}, { name: '  ' }, { name: '가'.repeat(51) }, { personId: 1, name: '나' }]) {
+    await ctx.send('POST', url, body, 400);
+  }
+  await ctx.send('POST', url, { personId: 999 }, 404);
+  await ctx.send('POST', API.videoPeople(999), { name: '없음' }, 404);
+  assert.deepEqual(await ctx.people(), []);
+  const person = await ctx.send<Person>('POST', url, { name: '  가   나 ' });
+  assert.deepEqual([person.name, person.faceCount, person.videoCount, person.cover, person.confirmed], ['가 나', 0, 1, null, true]);
+  await ctx.send('POST', url, { name: '가 나' }, 409);
+  await ctx.send('POST', url, { personId: person.id });
+  assert.equal((await ctx.send<VideoPeople>('GET', url)).state, 'none');
+  await ctx.analyze();
+  await ctx.analyze({ force: true });
+  assert.deepEqual(await ctx.send('GET', url), { state: 'done', people: [{ person, manual: true, faces: [] }] });
+  await ctx.send('POST', API.peopleExclusions, { videoIds: [a], excluded: true });
+  const other = await ctx.send<Person>('POST', url, { name: '다' });
+  assert.equal((await ctx.send<VideoPeople>('GET', url)).people.length, 2);
+  await ctx.send('POST', API.videoPeople(b), { personId: other.id });
+  const result = await ctx.send<Person>('POST', API.mergePeople(person.id), { personIds: [other.id] });
+  assert.equal(result.videoCount, 2);
+  const detail = await ctx.send<PersonDetail>('GET', API.person(person.id));
+  assert.deepEqual(detail.tracks, []);
+  assert.deepEqual(detail.manualVideos.map(({ id }) => id).sort(), [a, b].sort());
+  assert.equal((await ctx.send<VideoListResult>('GET', `${API.videos}?personId=${person.id}&search=2-`)).total, 1);
+  await ctx.send('DELETE', API.videoPerson(a, person.id));
+  assert.equal((await ctx.people())[0]!.videoCount, 1);
+  await ctx.send('DELETE', API.videoPerson(b, person.id));
+  assert.deepEqual(await ctx.people(), []);
+});
+
+test('자동 등장은 직접 지정과 한 번만 세고 마지막 얼굴을 옮기거나 빼도 직접 지정은 남는다', async (t) => {
+  const ctx = await setup(t, ['1-a.mp4', '2-b.mp4']);
+  await ctx.analyze();
+  const a = ctx.personOf('1-a.mp4');
+  const b = ctx.personOf('2-b.mp4');
+  const video = ctx.id('1-a.mp4');
+  const url = API.videoPeople(video);
+  const tagged = await ctx.send<Person>('POST', url, { personId: a });
+  assert.equal(tagged.videoCount, 1);
+  const entry = (await ctx.send<VideoPeople>('GET', url)).people[0]!;
+  assert.ok(entry.manual && entry.faces.length);
+  await ctx.send('DELETE', API.videoPerson(video, a));
+  assert.equal((await ctx.send<VideoPeople>('GET', url)).people[0]!.manual, false);
+  await ctx.send('POST', url, { personId: a });
+  const trackIds = (await ctx.send<PersonDetail>('GET', API.person(a))).tracks.map(({ id }) => id);
+  await ctx.send('POST', API.moveTracks(a), { trackIds, targetId: b });
+  assert.equal((await ctx.send<PersonDetail>('GET', API.person(a))).faceCount, 0);
+  await ctx.send('POST', API.videoPeople(ctx.id('2-b.mp4')), { personId: b });
+  const faces = (await ctx.send<PersonDetail>('GET', API.person(b))).tracks.flatMap((track) => track.faces);
+  await ctx.send('POST', API.excludeFaces, { faceIds: faces.map(({ id }) => id), excluded: true });
+  assert.deepEqual((await ctx.people()).map(({ videoCount, faceCount }) => [videoCount, faceCount]), [[1, 0], [1, 0]]);
+});
+
 test('영상 기록을 지우면 얼굴과 인물, 시트도 지운다', async (t) => {
   const ctx = await setup(t, ['1-a.mp4']);
   await ctx.analyze();
+  await ctx.send('POST', API.videoPeople(ctx.id('1-a.mp4')), { name: '직접 지정' });
   const [folder] = await ctx.send<{ id: number }[]>('GET', API.folders);
   await ctx.send('DELETE', API.folder(folder!.id));
   assert.deepEqual(await ctx.people(), []);
@@ -248,6 +333,7 @@ test('전체 삭제는 얼굴 데이터만 지우고 제외 목록은 남긴다'
   const ctx = await setup(t, ['1-a.mp4', '2-b.mp4']);
   await ctx.analyze();
   ctx.confirm(ctx.personOf('1-a.mp4'), '지워질이름');
+  await ctx.send('POST', API.videoPeople(ctx.id('2-b.mp4')), { name: '직접 지정' });
   await ctx.send('POST', API.peopleExclusions, { videoIds: [ctx.id('2-b.mp4')], excluded: true });
   ctx.control.onFrame = () => {
     ctx.control.onFrame = () => {};
@@ -263,6 +349,7 @@ test('전체 삭제는 얼굴 데이터만 지우고 제외 목록은 남긴다'
   await ctx.send('DELETE', API.peopleData);
   assert.deepEqual([2, 3].map((version) => existsSync(`${dbFile}.v${version}.bak`)), [true, false], '얼굴이 든 백업만 지운다');
   assert.equal((await ctx.send<SystemStatus>('GET', API.status)).faceBytes, 0);
+  assert.equal((await ctx.send<SystemStatus>('GET', API.status)).manualTagCount, 0);
   assert.deepEqual([await ctx.people(), ctx.sheets()], [[], []]);
   for (const file of [dbFile, `${dbFile}-wal`]) assert.ok(!readFileSync(file).includes('지워질이름'), 'DB 파일에도 남지 않는다');
   assert.equal((await ctx.send<VideoListResult>('GET', API.videos)).total, 2);

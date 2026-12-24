@@ -41,6 +41,9 @@ function PersonView({ person }: { person: PersonDetail }) {
   const [picking, setPicking] = useState<'merge' | 'move' | null>(null);
   const [notice, setNotice] = useState<ReactNode>(null);
   const videos = byVideo(person.tracks);
+  const manualIds = new Set(person.manualVideos.map(({ id }) => id));
+  const trackedIds = new Set(videos.map(({ video }) => video.id));
+  const manualOnly = person.manualVideos.filter(({ id }) => !trackedIds.has(id));
   const label = personLabel(person);
 
   /** 고치는 동작을 하나씩 실행한다. 결과로 이 인물이 없어지면 옮겨 갈 주소를 준다. */
@@ -73,7 +76,7 @@ function PersonView({ person }: { person: PersonDetail }) {
 
   const move = (target: Person | null) => {
     const { ids } = selection;
-    const all = ids.size === videos.length;
+    const all = !manualIds.size && ids.size === videos.length;
     // 모두 옮기면 이 인물이 없어지므로 합치기와 같다.
     if (target && all && !window.confirm(mergeQuestion(target, person))) return;
     const trackIds = person.tracks.filter(({ video }) => ids.has(video.id)).map(({ id }) => id);
@@ -103,7 +106,7 @@ function PersonView({ person }: { person: PersonDetail }) {
             {!lost.length && <button onClick={() => setExcluded(faceIds, false)}>되돌리기</button>}
           </>
         ),
-        ...(lost.length === person.tracks.length && { leaveTo: '/people' }),
+        ...(!manualIds.size && lost.length === person.tracks.length && { leaveTo: '/people' }),
       };
     });
   };
@@ -135,13 +138,14 @@ function PersonView({ person }: { person: PersonDetail }) {
       <ErrorMessage error={change.error} />
       {notice && <p className="notice" role="status">{notice}</p>}
 
-      <div className="edit-bar row" role="group" aria-label="고른 항목">
+      {manualIds.size > 0 && <p className="hint">직접 지정은 영상 상세에서 해제할 수 있습니다. 얼굴을 옮기거나 빼도 직접 지정은 유지됩니다.</p>}
+      {videos.length > 0 && <div className="edit-bar row" role="group" aria-label="고른 항목">
         {!selection.ids.size ? (
           <p className="hint">다른 사람의 영상이 섞였으면 영상을, 잘못 찾은 얼굴이 있으면 얼굴을 고르세요.</p>
         ) : selection.kind === 'videos' ? (
           <>
             <strong>영상 {selection.ids.size.toLocaleString()}개 선택</strong>
-            <button disabled={busy || selection.ids.size === videos.length} onClick={() => move(null)}>새 인물로 나누기</button>
+            <button disabled={busy || (!manualIds.size && selection.ids.size === videos.length)} onClick={() => move(null)}>새 인물로 나누기</button>
             <button disabled={busy} onClick={() => setPicking('move')}>다른 인물로 옮기기</button>
           </>
         ) : (
@@ -152,12 +156,22 @@ function PersonView({ person }: { person: PersonDetail }) {
           </>
         )}
         {selection.ids.size > 0 && <button className="end" onClick={() => setSelection(NOTHING)}>선택 해제</button>}
-      </div>
+      </div>}
 
+      {manualOnly.map((video) => (
+        <section key={video.id} aria-label={video.fileName}>
+          <div className="row">
+            <span className="file" title={video.path}>{video.fileName}</span>
+            <span className="hint">직접 지정</span>
+            <Link to={`/?video=${video.id}`}>영상 열기</Link>
+          </div>
+        </section>
+      ))}
       {videos.map((item) => (
         <VideoFaces
           key={item.video.id}
           item={item}
+          manual={manualIds.has(item.video.id)}
           coverId={person.cover?.id}
           videoSelected={selection.kind === 'videos' && selection.ids.has(item.video.id)}
           selectedFaces={selection.kind === 'faces' ? selection.ids : NOTHING.ids}
@@ -220,6 +234,7 @@ function Name({ person }: { person: Person }) {
 
 interface VideoFacesProps {
   item: PersonVideo;
+  manual: boolean;
   coverId: number | undefined;
   videoSelected: boolean;
   selectedFaces: ReadonlySet<number>;
@@ -227,7 +242,7 @@ interface VideoFacesProps {
   onFace: (id: number) => void;
 }
 
-function VideoFaces({ item: { video, tracks }, coverId, videoSelected, selectedFaces, onVideo, onFace }: VideoFacesProps) {
+function VideoFaces({ item: { video, tracks }, manual, coverId, videoSelected, selectedFaces, onVideo, onFace }: VideoFacesProps) {
   const [open, setOpen] = useState(false);
   const faces: FaceRef[] = tracks.flatMap((track) => track.faces).sort((a, b) => a.timeSec - b.timeSec || a.id - b.id);
   const shown = open ? faces : spread(faces, FOLDED_FACES);
@@ -240,6 +255,7 @@ function VideoFaces({ item: { video, tracks }, coverId, videoSelected, selectedF
           <input type="checkbox" checked={videoSelected} onChange={onVideo} />
           <span className="file">{video.fileName}</span>
         </label>
+        {manual && <span className="hint">직접 지정</span>}
         <Link to={`/?video=${video.id}`}>영상 열기</Link>
       </div>
       <div className="faces">

@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { PersonTag } from '@tvm/shared';
 import { transaction } from '../../core/db.ts';
 import { HttpError } from '../../core/errors.ts';
 import { removeEmptyPeople } from '../../core/faces.ts';
@@ -27,14 +28,45 @@ const confirm = (db: DatabaseSync, ids: readonly number[]) =>
 const saveDistinct = (db: DatabaseSync, a: number, b: number) =>
   db.prepare('INSERT OR IGNORE INTO people_distinct (person_a, person_b) VALUES (?, ?)').run(Math.min(a, b), Math.max(a, b));
 
+function normalizedName(db: DatabaseSync, input: string | null, id?: number): string | null {
+  const name = input?.trim().replace(/\s+/g, ' ') || null;
+  if (name && name.length > MAX_NAME) throw new HttpError(400, `이름은 ${MAX_NAME}자까지 쓸 수 있습니다.`);
+  const same = name && db.prepare('SELECT id FROM people WHERE name = ?').get(name);
+  if (same && same.id !== id) throw new HttpError(409, `이미 있는 이름입니다: ${name}. 기존 인물을 선택하세요.`);
+  return name;
+}
+
+export function tagPerson(db: DatabaseSync, videoId: number, tag: PersonTag): number {
+  return transaction(db, () => {
+    if (!db.prepare('SELECT 1 FROM videos WHERE id = ?').get(videoId)) throw new HttpError(404, '영상을 찾을 수 없습니다.');
+    let id: number;
+    if ('personId' in tag) {
+      id = tag.personId;
+      requirePerson(db, id);
+      confirm(db, [id]);
+    } else {
+      const name = normalizedName(db, tag.name);
+      if (!name) throw new HttpError(400, '인물 이름을 입력하세요.');
+      id = Number(db.prepare('INSERT INTO people (name, confirmed, created_at) VALUES (?, 1, ?)').run(name, Date.now()).lastInsertRowid);
+    }
+    db.prepare('INSERT OR IGNORE INTO video_people (video_id, person_id) VALUES (?, ?)').run(videoId, id);
+    return id;
+  });
+}
+
+export function untagPerson(db: DatabaseSync, videoId: number, personId: number): void {
+  transaction(db, () => {
+    const result = db.prepare('DELETE FROM video_people WHERE video_id = ? AND person_id = ?').run(videoId, personId);
+    if (!result.changes) throw new HttpError(404, '직접 지정한 인물을 찾을 수 없습니다.');
+    removeEmptyPeople(db);
+  });
+}
+
 export function updatePerson(db: DatabaseSync, id: number, { name: input, coverFaceId }: PersonPatch): void {
   transaction(db, () => {
     requirePerson(db, id);
     if (input !== undefined) {
-      const name = input?.trim().replace(/\s+/g, ' ') || null;
-      if (name && name.length > MAX_NAME) throw new HttpError(400, `이름은 ${MAX_NAME}자까지 쓸 수 있습니다.`);
-      const same = name && db.prepare('SELECT id FROM people WHERE name = ?').get(name);
-      if (same && same.id !== id) throw new HttpError(409, `이미 있는 이름입니다: ${name}. 같은 사람이면 합치세요.`);
+      const name = normalizedName(db, input, id);
       db.prepare('UPDATE people SET name = ? WHERE id = ?').run(name, id);
       if (name) confirm(db, [id]);
     }
@@ -52,6 +84,7 @@ function merge(db: DatabaseSync, id: number, others: readonly number[]): void {
   const merged = new Set([id, ...others]);
   for (const other of others) {
     db.prepare('UPDATE face_tracks SET person_id = ? WHERE person_id = ?').run(id, other);
+    db.prepare('INSERT OR IGNORE INTO video_people SELECT video_id, ? FROM video_people WHERE person_id = ?').run(id, other);
     // "다른 사람"이라고 답한 내용도 이어받는다.
     for (const row of db.prepare('SELECT person_a AS a, person_b AS b FROM people_distinct WHERE person_a = ? OR person_b = ?').all(other, other)) {
       const rest = (row.a === other ? row.b : row.a) as number;
@@ -78,7 +111,7 @@ export function moveTracks(db: DatabaseSync, id: number, trackIds: readonly numb
     const moved = new Set(trackIds);
     // 화면을 연 뒤에 다시 묶였으면 엉뚱한 영상을 옮기지 않는다.
     if ([...moved].some((track) => !owned.has(track))) throw new HttpError(409, '인물이 그사이 바뀌었습니다. 화면을 새로 고친 뒤 다시 하세요.');
-    const all = moved.size === owned.size;
+    const all = moved.size === owned.size && !db.prepare('SELECT 1 FROM video_people WHERE person_id = ?').get(id);
     if (targetId === null && all) throw new HttpError(400, '모든 영상을 새 인물로 나눌 수는 없습니다.');
     if (targetId !== null && all) {
       merge(db, targetId, [id]);

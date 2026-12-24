@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { API, type SuggestionKind } from '@tvm/shared';
+import { API, type PersonTag, type SuggestionKind } from '@tvm/shared';
 import type { AppDeps, PeopleAnalyzer, PeopleAnalyzeOptions, RegisterModule } from '../../core/contracts.ts';
 import { HttpError } from '../../core/errors.ts';
 import { groupIdSchema } from '../../core/groups.ts';
 import { analyzePeople, type AnalyzeOptions } from './analyze.ts';
-import { excludeFaces, markDistinct, mergePeople, moveTracks, updatePerson, type PersonPatch } from './edit.ts';
+import { excludeFaces, markDistinct, mergePeople, moveTracks, tagPerson, untagPerson, updatePerson, type PersonPatch } from './edit.ts';
 import { deleteFaceData, getPerson, getVideoPeople, listPeople, listSuggestions, readPerson, setExclusions } from './service.ts';
 import { createFaceStore } from './store.ts';
 
@@ -133,6 +133,29 @@ export const registerPeople: RegisterModule = (app, deps) => {
   );
 
   app.get<IdParams>('/api/videos/:id/people', { schema: { params: idParams } }, (request) => getVideoPeople(deps, request.params.id));
+
+  app.post<IdParams & { Body: PersonTag }>(
+    '/api/videos/:id/people',
+    {
+      schema: {
+        params: idParams,
+        body: {
+          type: 'object', minProperties: 1, maxProperties: 1, additionalProperties: false,
+          properties: { personId: { type: 'integer', minimum: 1 }, name: { type: 'string' } },
+        },
+      },
+    },
+    (request) => readPerson(deps, tagPerson(db, request.params.id, request.body)),
+  );
+
+  app.delete<{ Params: { id: number; personId: number } }>(
+    '/api/videos/:id/people/:personId',
+    { schema: { params: { type: 'object', properties: { ...idParams.properties, personId: { type: 'integer' } }, required: ['id', 'personId'] } } },
+    (request) => {
+      untagPerson(db, request.params.id, request.params.personId);
+      return { ok: true };
+    },
+  );
 
   app.get<IdParams>('/api/videos/:id/faces', { schema: { params: idParams } }, async (request, reply) => {
     const scan = db.prepare('SELECT sheet_file FROM face_scans WHERE video_id = ?').get(request.params.id);

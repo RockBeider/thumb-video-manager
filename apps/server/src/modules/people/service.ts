@@ -28,12 +28,17 @@ export function listPeople({ db }: Pick<AppDeps, 'db'>, ids?: readonly number[])
          FROM ${VISIBLE_FACES} JOIN people p ON p.id = t.person_id
          WHERE f.excluded = 0 ${ids ? 'AND t.person_id IN (SELECT value FROM json_each(?))' : ''}
        )
-       SELECT r.*, p.name, p.confirmed, (SELECT COUNT(DISTINCT video_id) FROM face_tracks WHERE person_id = p.id) AS video_count,
+       SELECT p.id AS person_id, p.name, p.confirmed, r.id, r.video_id, r.time_sec, r.tile, r.scanned_at,
+         COALESCE(r.face_count, 0) AS face_count,
+         (SELECT COUNT(*) FROM (SELECT video_id FROM face_tracks WHERE person_id = p.id
+                                UNION SELECT video_id FROM video_people WHERE person_id = p.id)) AS video_count,
          (SELECT MIN(masked) FROM face_tracks WHERE person_id = p.id) AS masked
-       FROM ranked r JOIN people p ON p.id = r.person_id WHERE r.rank = 1
+       FROM people p LEFT JOIN ranked r ON p.id = r.person_id AND r.rank = 1
+       WHERE (r.id IS NOT NULL OR EXISTS (SELECT 1 FROM video_people WHERE person_id = p.id))
+         ${ids ? 'AND p.id IN (SELECT value FROM json_each(?))' : ''}
        ORDER BY video_count DESC, r.face_count DESC, p.id`,
     )
-    .all(...(ids ? [JSON.stringify(ids)] : []))
+    .all(...(ids ? [JSON.stringify(ids), JSON.stringify(ids)] : []))
     .map((row) => ({
       id: row.person_id as number,
       name: row.name as string | null,
@@ -41,7 +46,7 @@ export function listPeople({ db }: Pick<AppDeps, 'db'>, ids?: readonly number[])
       masked: row.masked === 1,
       videoCount: row.video_count as number,
       faceCount: row.face_count as number,
-      cover: toFace(row),
+      cover: row.id === null ? null : toFace(row),
     }));
 }
 
@@ -56,10 +61,12 @@ export function getPerson({ db, videos }: Pick<AppDeps, 'db' | 'videos'>, id: nu
   const rows = db
     .prepare(`SELECT ${FACE_COLUMNS}, f.track_id FROM ${VISIBLE_FACES} WHERE t.person_id = ? AND f.excluded = 0 ORDER BY f.video_id, f.track_id, f.time_sec, f.id`)
     .all(id);
+  const manualIds = db.prepare('SELECT video_id FROM video_people WHERE person_id = ?').all(id).map((row) => row.video_id as number);
   const byTrack = Map.groupBy(rows, (row) => row.track_id as number);
   const items = new Map(videos.getMany([...new Set(rows.map((row) => row.video_id as number))]).map((video) => [video.id, video]));
   return {
     ...person,
+    manualVideos: videos.getMany(manualIds),
     tracks: [...byTrack].map(([trackId, faces]) => ({ id: trackId, video: items.get(faces[0]!.video_id as number)!, faces: faces.map(toFace) })),
   };
 }
@@ -102,7 +109,13 @@ export function getVideoPeople({ db, videos, faces }: AppDeps, videoId: number):
     .prepare(`SELECT ${FACE_COLUMNS}, t.person_id FROM ${VISIBLE_FACES} WHERE f.video_id = ? AND t.person_id IS NOT NULL AND f.excluded = 0 ORDER BY f.time_sec, f.id`)
     .all(videoId);
   const byPerson = Map.groupBy(rows, (row) => row.person_id as number);
-  return { state, people: listPeople({ db }, [...byPerson.keys()]).map((person) => ({ person, faces: byPerson.get(person.id)!.map(toFace) })) };
+  const manual = new Set(db.prepare('SELECT person_id FROM video_people WHERE video_id = ?').all(videoId).map((row) => row.person_id as number));
+  return {
+    state,
+    people: listPeople({ db }, [...byPerson.keys(), ...manual]).map((person) => ({
+      person, manual: manual.has(person.id), faces: (byPerson.get(person.id) ?? []).map(toFace),
+    })),
+  };
 }
 
 /** 제외하면 얼굴 데이터도 바로 지운다. 실제로 바뀐 영상 수를 준다. */

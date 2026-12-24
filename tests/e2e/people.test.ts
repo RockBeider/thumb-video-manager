@@ -292,6 +292,43 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
     assert.equal((await server.get<VideoPeople>(API.videoPeople(await videoId('manual.mp4')))).state, 'done');
   });
 
+  await step('자동 등장에 직접 지정을 더하고 해제해도 시각은 남는다', async () => {
+    await browser.goto(server.url + '/?video=' + await videoId('two.mp4'));
+    await browser.click({ css: '.video-people button', text: '인물 직접 지정' });
+    await browser.click({ css: '.picker .cards button', text: '빨강' });
+    const row = '.person-times[aria-label="빨강"]';
+    await browser.click({ css: row + ' button', text: '지정 해제' });
+    await browser.waitFor('직접 지정 해제', () => browser.evaluate(() => !document.querySelector('.tag-actions')));
+    await browser.click({ css: row + ' .times button' });
+    await browser.find({ css: row + ' .times button[aria-pressed=true]' });
+  });
+
+  await step('얼굴 없는 영상에 두 인물을 지정하고 새로고침 후 필터와 인물 상세에서 찾는다', async () => {
+    const url = server.url + '/?video=' + await videoId('nobody.mp4');
+    await browser.goto(url);
+    await browser.find({ css: '.video-people', text: '찾은 인물이 없습니다.' });
+    await browser.click({ css: '.video-people button', text: '인물 직접 지정' });
+    await browser.click({ css: '.picker .cards button', text: '빨강' });
+    await browser.find({ css: '.person-times', text: '빨강' });
+    await browser.click({ css: '.video-people button', text: '인물 직접 지정' });
+    await browser.fill({ css: '.picker input' }, '해설자');
+    await browser.click({ css: '.picker button', text: '새 인물로 만들어 지정' });
+    await texts('.video-people a', ['빨강', '해설자']);
+    await browser.goto(url);
+    await texts('.video-people a', ['빨강', '해설자']);
+    assert.equal(await browser.evaluate(() => document.querySelectorAll('.times button').length), 0);
+    await browser.click({ css: '.video-people a', text: '해설자' });
+    await browser.find({ css: '.person section', text: 'nobody.mp4' });
+    await browser.click({ css: '.person a', text: '영상 보기' });
+    await texts('.card-name', ['nobody.mp4']);
+    await browser.click({ css: '.card', text: 'nobody.mp4' });
+    await acceptConfirms();
+    await browser.click({ css: '.person-times[aria-label="해설자"] button', text: '지정 해제' });
+    assert.match((await asked()).join(), /마지막 지정/);
+    await texts('.video-people a', ['빨강']);
+    await texts('.card-name', []);
+  });
+
   await step('설정에서 얼굴 데이터를 모두 지우고 영상과 제외 목록은 남긴다', async () => {
     await browser.click({ css: '.topbar a', text: '설정' });
     const card = '.settings section:has(button.remove):last-child';
@@ -306,5 +343,21 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
     assert.equal((await server.get<VideoPeople>(API.videoPeople(await videoId('one.mp4')))).state, 'excluded');
     await browser.click({ css: '.topbar a', text: '인물' });
     await browser.find({ css: '.empty', text: '아직 찾은 인물이 없습니다.' });
+  });
+
+  await step('얼굴 데이터가 0바이트여도 직접 지정만 생성하고 전체 삭제할 수 있다', async () => {
+    await browser.goto(server.url + '/?video=' + await videoId('one.mp4'));
+    await acceptConfirms();
+    await browser.click({ css: '.video-people button', text: '인물 직접 지정' });
+    await browser.fill({ css: '.picker input' }, '목소리');
+    await browser.click({ css: '.picker button', text: '새 인물로 만들어 지정' });
+    await texts('.video-people a', ['목소리']);
+    await browser.click({ css: '.topbar a', text: '설정' });
+    const card = '.settings section:has(button.remove):last-child';
+    await browser.find({ css: card, text: '직접 지정 1건' });
+    await browser.find({ css: card + ' .size', text: '0 B' });
+    await browser.click({ css: card + ' button', text: '전체 삭제' });
+    await browser.find({ css: card + ' [role=status]', text: '얼굴 데이터를 모두 지웠습니다.' });
+    assert.deepEqual(await people(), []);
   });
 });

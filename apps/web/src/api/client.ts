@@ -12,6 +12,7 @@ import {
   type Job,
   type Person,
   type PersonDetail,
+  type PersonTag,
   type Settings,
   type SuggestionKind,
   type SuggestionListResult,
@@ -92,6 +93,8 @@ export const api = {
   markDistinct: (a: number, b: number) => send<{ ok: true }>('POST', API.peopleDistinct, { a, b }),
   excludeFaces: (faceIds: number[], excluded: boolean) => send<{ changed: number }>('POST', API.excludeFaces, { faceIds, excluded }),
   videoPeople: (id: number) => request<VideoPeople>(API.videoPeople(id)),
+  tagPerson: (id: number, tag: PersonTag) => send<Person>('POST', API.videoPeople(id), tag),
+  untagPerson: (id: number, personId: number) => send<{ ok: true }>('DELETE', API.videoPerson(id, personId)),
   setPeopleExclusions: (videoIds: number[], excluded: boolean) => send<{ changed: number }>('POST', API.peopleExclusions, { videoIds, excluded }),
   deletePeopleData: () => send<{ ok: true }>('DELETE', API.peopleData),
 

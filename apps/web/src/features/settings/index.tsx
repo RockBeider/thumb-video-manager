@@ -98,11 +98,12 @@ function FaceData() {
   return (
     <section>
       <h2>얼굴 데이터</h2>
-      <p>영상에서 찾은 얼굴 이미지와 특징값입니다. 이 PC에만 저장합니다.</p>
+      <p>영상에서 찾은 얼굴 이미지와 특징값, 직접 지정한 인물 정보입니다. 이 PC에만 저장합니다.</p>
       <div className="row">
         <b className="size">{bytes === undefined ? '-' : formatBytes(bytes)}</b>
-        <button className="remove" disabled={!bytes || remove.isPending} onClick={() => {
-          if (window.confirm('얼굴 데이터를 모두 지울까요?\n인물, 지은 이름, 얼굴 이미지와 얼굴이 든 이전 DB 백업까지 사라지며 되돌릴 수 없습니다.\n원본 영상과 커버, 그룹, 분석 제외 목록은 그대로 남습니다.')) {
+        {!!status.data?.manualTagCount && <span>직접 지정 {status.data.manualTagCount.toLocaleString()}건</span>}
+        <button className="remove" disabled={(!bytes && !status.data?.manualTagCount) || remove.isPending} onClick={() => {
+          if (window.confirm('얼굴 데이터를 모두 지울까요?\n인물, 지은 이름, 직접 지정한 기록, 얼굴 이미지와 얼굴이 든 이전 DB 백업까지 사라지며 되돌릴 수 없습니다.\n원본 영상과 커버, 그룹, 분석 제외 목록은 그대로 남습니다.')) {
             remove.mutate();
           }
         }}>{remove.isPending ? '지우는 중' : '전체 삭제'}</button>

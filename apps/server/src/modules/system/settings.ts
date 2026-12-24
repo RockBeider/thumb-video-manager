@@ -88,5 +88,6 @@ export async function systemStatus({ db, ffmpeg: runner, paths }: CoreDeps): Pro
     folderBytes(paths.coversDir), folderBytes(paths.spritesDir), folderBytes(paths.facesDir),
   ]);
   const { features } = db.prepare('SELECT COALESCE(SUM(LENGTH(embedding)), 0) AS features FROM faces').get() as { features: number };
-  return { ffmpeg, ffprobe, dataDir: paths.dataDir, cacheBytes: covers + sprites, faceBytes: faces + features };
+  const manualTagCount = Number(db.prepare('SELECT COUNT(*) AS n FROM video_people').get()!.n);
+  return { ffmpeg, ffprobe, manualTagCount, dataDir: paths.dataDir, cacheBytes: covers + sprites, faceBytes: faces + features };
 }

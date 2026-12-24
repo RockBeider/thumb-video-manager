@@ -3,9 +3,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { CoreDeps } from './contracts.ts';
 import { removeImage } from './image-files.ts';
 
-/** 영상이 지워지거나 다시 분석되어 등장이 하나도 남지 않은 인물을 지운다. */
+/** 영상이 지워지거나 다시 분석되어 등장과 직접 지정이 하나도 남지 않은 인물을 지운다. */
 export function removeEmptyPeople(db: DatabaseSync): void {
-  db.exec('DELETE FROM people WHERE id NOT IN (SELECT person_id FROM face_tracks WHERE person_id IS NOT NULL)');
+  db.exec('DELETE FROM people WHERE id NOT IN (SELECT person_id FROM face_tracks WHERE person_id IS NOT NULL UNION SELECT person_id FROM video_people)');
 }
 
 /** 기록이 없는 얼굴 시트를 지운다. 분석 중에 다른 곳에서 부르면 막 저장한 시트를 지울 수 있다. */

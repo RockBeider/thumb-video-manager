@@ -28,6 +28,12 @@ test('영상 필터에는 이름이 있거나 영상이 둘 이상인 인물만 
   assert.deepEqual(filterChoices(people).map(personLabel), ['가', '나', '인물 1', '인물 4']);
 });
 
+test('직접 지정으로 확정한 인물은 이름이나 대표 얼굴 없이도 필터에서 찾는다', () => {
+  const tagged = person(7, { confirmed: true, faceCount: 0 });
+  assert.deepEqual(filterChoices([tagged]).map(personLabel), ['인물 7']);
+  assert.deepEqual(ids(visiblePeople([tagged], 'all', false)), [7]);
+});
+
 test('합칠 때 이름이 있는 쪽, 많이 나온 쪽을 남기고 사라지는 이름을 알린다', () => {
   const [plain, frequent, named, other] = [person(1), person(2, { videoCount: 2 }), person(3, { name: '가' }), person(4, { name: '나' })];
   assert.deepEqual(ids(mergeOrder([plain, frequent])), [2, 1]);

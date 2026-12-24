@@ -119,6 +119,9 @@
 }
 
 .library .detail > .preview { scroll-margin-top: 60px; }
+.library .tag-picker { display: contents; }
+.library .tag-actions { display: flex; align-items: center; gap: 8px; }
+.library .person-times > div:only-child { grid-column: 1 / -1; }
 .library .video-people a { color: var(--accent); overflow-wrap: anywhere; }
 .library .person-times { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; }
 .library .times { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }

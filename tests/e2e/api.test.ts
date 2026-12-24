@@ -38,6 +38,15 @@ const CASES: Record<keyof typeof API, [method: 'GET' | 'POST' | 'PUT' | 'PATCH' 
   dedupe: [['POST', API.dedupe, null, 200]],
   duplicates: [['GET', API.duplicates, null, 200]],
   ignoreDuplicate: [['POST', API.ignoreDuplicate(NONE), null, 404]],
+  // 모델을 내려받지 않도록 영상이 없는 상태에서 호출한다.
+  analyzePeople: [['POST', API.analyzePeople, {}, 200]],
+  people: [['GET', API.people, null, 200]],
+  person: [['GET', API.person(NONE), null, 404]],
+  peopleExclusions: [['POST', API.peopleExclusions, { videoIds: [NONE], excluded: true }, 200]],
+  // 앞에서 시작한 분석이 끝났는지에 따라 달라지지 않도록 따로 확인한다.
+  peopleData: [],
+  videoPeople: [['GET', API.videoPeople(NONE), null, 404]],
+  faceSheet: [['GET', API.faceSheet(NONE), null, 404]],
   settings: [
     ['GET', API.settings, null, 200],
     ['PATCH', API.settings, {}, 200],
@@ -53,7 +62,7 @@ const CASES: Record<keyof typeof API, [method: 'GET' | 'POST' | 'PUT' | 'PATCH' 
 };
 
 test('모든 API가 구현되어 있고 계약에 적힌 경로로 응답한다', async (t) => {
-  const { app } = await createTestApp(t);
+  const { app, deps } = await createTestApp(t);
   const missing = await app.inject({ url: '/api/none' });
   for (const [method, url, payload, status] of Object.values(CASES).flat()) {
     const response = await app.inject({ method, url, ...(payload && { payload }) });
@@ -61,6 +70,9 @@ test('모든 API가 구현되어 있고 계약에 적힌 경로로 응답한다'
     // 등록되지 않은 경로의 404와 구분한다.
     assert.notEqual(response.body, missing.body, `${method} ${url}`);
   }
+
+  await deps.jobs.idle();
+  assert.equal((await app.inject({ method: 'DELETE', url: API.peopleData })).statusCode, 200);
 
   const { port } = new URL(await app.listen({ host: '127.0.0.1', port: 0 }));
   const abort = new AbortController();

@@ -143,8 +143,52 @@ export interface DuplicateListResult {
   total: number;
 }
 
+// ---------- 인물 ----------
+/** 얼굴 시트: 한 영상의 얼굴을 정사각형 칸에 차례로 모은 이미지 */
+export const FACE_SHEET = { cols: 20, tileSize: 96 } as const;
+
+export interface FaceRef {
+  id: number;
+  videoId: number;
+  timeSec: number;
+  /** 얼굴 시트에서 몇 번째 칸인지. 0부터 센다. */
+  tile: number;
+  /** 얼굴 시트 URL의 캐시 무효화 값 */
+  sheetVersion: number;
+}
+
+/** 얼굴이 닮아 같은 사람으로 묶인 영상들. 신원을 뜻하지 않으며 이름은 사용자가 붙인다. */
+export interface Person {
+  id: number;
+  name: string | null;
+  /** 사용자가 이름을 짓거나 고친 인물. 자동으로 다시 묶지 않는다. */
+  confirmed: boolean;
+  videoCount: number;
+  faceCount: number;
+  cover: FaceRef | null;
+}
+
+/** 한 영상에 나온 한 사람. 같은 사람이 한 영상에서 여러 등장으로 나뉠 수도 있다. */
+export interface PersonTrack {
+  id: number;
+  video: VideoItem;
+  faces: FaceRef[];
+}
+
+export interface PersonDetail extends Person {
+  tracks: PersonTrack[];
+}
+
+/** none: 분석 전, stale: 분석한 뒤 원본이 바뀜, excluded: 사용자가 분석에서 제외 */
+export type FaceScanState = 'none' | 'done' | 'stale' | 'excluded';
+
+export interface VideoPeople {
+  state: FaceScanState;
+  people: { person: Person; faces: FaceRef[] }[];
+}
+
 // ---------- 작업 ----------
-export type JobType = 'scan' | 'generate' | 'dedupe';
+export type JobType = 'scan' | 'generate' | 'dedupe' | 'faces';
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 
 export interface Job {
@@ -227,6 +271,14 @@ export const API = {
   dedupe: '/api/dedupe', //                       POST -> Job
   duplicates: '/api/duplicates', //               GET {kind?, groupId?, offset?, limit?} -> DuplicateListResult
   ignoreDuplicate: (groupId: number) => `/api/duplicates/${groupId}/ignore`, // POST: 이 묶음은 중복이 아님
+
+  analyzePeople: '/api/people/analyze', //       POST {videoIds?, groupId?, force?} -> Job
+  people: '/api/people', //                       GET Person[]. 많이 나온 순
+  person: (id: number) => `/api/people/${id}`, // GET PersonDetail
+  peopleExclusions: '/api/people/exclusions', //  POST {videoIds, excluded} -> {changed}. 제외하면 얼굴 데이터를 지운다
+  peopleData: '/api/people/data', //              DELETE 모든 얼굴 데이터. 제외 목록은 남는다
+  videoPeople: (id: number) => `/api/videos/${id}/people`, // GET VideoPeople
+  faceSheet: (id: number) => `/api/videos/${id}/faces`, //    GET 이미지
 
   settings: '/api/settings', //                   GET Settings / PATCH Partial<Settings> -> Settings
   status: '/api/status', //                       GET SystemStatus

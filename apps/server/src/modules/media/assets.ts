@@ -1,7 +1,7 @@
 import type { CoverCandidate, CoverSource, SpriteInfo, Video } from '@tvm/shared';
 import type { CoreDeps } from '../../core/contracts.ts';
 import { transaction } from '../../core/db.ts';
-import { removeImage, saveImage } from './images.ts';
+import { removeImage, saveImage } from '../../core/image-files.ts';
 
 export interface AssetRow {
   cover_file: string | null;

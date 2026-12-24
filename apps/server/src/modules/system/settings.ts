@@ -80,9 +80,9 @@ async function folderBytes(dir: string): Promise<number> {
 }
 
 export async function systemStatus({ ffmpeg: runner, paths }: CoreDeps): Promise<SystemStatus> {
-  const [ffmpeg, ffprobe, covers, sprites] = await Promise.all([
+  const [ffmpeg, ffprobe, covers, sprites, faces] = await Promise.all([
     describe(runner, 'ffmpeg'), describe(runner, 'ffprobe'),
-    folderBytes(paths.coversDir), folderBytes(paths.spritesDir),
+    folderBytes(paths.coversDir), folderBytes(paths.spritesDir), folderBytes(paths.facesDir),
   ]);
-  return { ffmpeg, ffprobe, dataDir: paths.dataDir, cacheBytes: covers + sprites };
+  return { ffmpeg, ffprobe, dataDir: paths.dataDir, cacheBytes: covers + sprites + faces };
 }

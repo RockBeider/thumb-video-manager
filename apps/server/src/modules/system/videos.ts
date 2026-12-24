@@ -3,6 +3,7 @@ import { dirname, extname, isAbsolute, resolve } from 'node:path';
 import type { TrashResult, Video } from '@tvm/shared';
 import type { CoreDeps } from '../../core/contracts.ts';
 import { HttpError } from '../../core/errors.ts';
+import { removeEmptyPeople } from '../../core/faces.ts';
 import { createRecycleBin, launch } from './windows.ts';
 
 function requireVideo(deps: CoreDeps, id: number) {
@@ -43,12 +44,15 @@ async function cleanAsset(dir: string, name: unknown) {
 
 async function removeRecord({ db, paths }: CoreDeps, video: Video) {
   const asset = db.prepare('SELECT cover_file, sprite_file FROM video_assets WHERE video_id = ?').get(video.id);
+  const faces = db.prepare('SELECT sheet_file FROM face_scans WHERE video_id = ?').get(video.id);
   const result = db.prepare('DELETE FROM videos WHERE id = ? AND path = ? AND size_bytes = ? AND mtime_ms = ?')
     .run(video.id, video.path, video.sizeBytes, video.mtimeMs);
   if (!result.changes) throw new Error('이동 중 영상 기록이 바뀌었습니다. 다시 스캔하세요.');
+  removeEmptyPeople(db);
   await Promise.all([
     cleanAsset(paths.coversDir, asset?.cover_file),
     cleanAsset(paths.spritesDir, asset?.sprite_file),
+    cleanAsset(paths.facesDir, faces?.sheet_file),
   ]);
 }
 

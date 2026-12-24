@@ -107,6 +107,66 @@ const MIGRATIONS = [
   );
   CREATE INDEX group_videos_video ON group_videos(video_id);
   `,
+  `
+  CREATE TABLE face_scans (
+    video_id INTEGER PRIMARY KEY REFERENCES videos(id) ON DELETE CASCADE,
+    algo TEXT NOT NULL,
+    sheet_file TEXT,
+    source_size INTEGER NOT NULL,
+    source_mtime_ms INTEGER NOT NULL,
+    scanned_at INTEGER NOT NULL
+  );
+  CREATE TABLE people (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE COLLATE NOCASE,
+    -- 1이면 사용자가 손댄 인물이다. 자동으로 다시 묶지 않는다.
+    confirmed INTEGER NOT NULL DEFAULT 0 CHECK (confirmed IN (0, 1)),
+    cover_face_id INTEGER REFERENCES faces(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX people_cover ON people(cover_face_id);
+  -- 한 영상 안에서 같은 사람으로 묶인 얼굴들(등장)
+  CREATE TABLE face_tracks (
+    id INTEGER PRIMARY KEY,
+    video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+    person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+    centroid BLOB NOT NULL
+  );
+  CREATE INDEX face_tracks_video ON face_tracks(video_id);
+  CREATE INDEX face_tracks_person ON face_tracks(person_id);
+  -- track_id가 없으면 얼굴 수가 적어 등장으로 치지 않은 얼굴
+  CREATE TABLE faces (
+    id INTEGER PRIMARY KEY,
+    video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+    track_id INTEGER REFERENCES face_tracks(id) ON DELETE SET NULL,
+    time_sec REAL NOT NULL,
+    box TEXT NOT NULL,
+    score REAL NOT NULL,
+    tile INTEGER NOT NULL,
+    embedding BLOB NOT NULL,
+    excluded INTEGER NOT NULL DEFAULT 0 CHECK (excluded IN (0, 1))
+  );
+  CREATE INDEX faces_video ON faces(video_id);
+  CREATE INDEX faces_track ON faces(track_id);
+  CREATE TABLE people_distinct (
+    person_a INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    person_b INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    PRIMARY KEY (person_a, person_b),
+    CHECK (person_a < person_b)
+  );
+  CREATE INDEX people_distinct_b ON people_distinct(person_b);
+  CREATE TABLE face_excluded_videos (
+    video_id INTEGER PRIMARY KEY REFERENCES videos(id) ON DELETE CASCADE
+  );
+  `,
+  `
+  -- 마스크를 썼을 가능성 0~1
+  ALTER TABLE faces ADD COLUMN mask REAL NOT NULL DEFAULT 0;
+  -- 마스크를 벗은 얼굴이 모자란 등장. 다른 영상의 등장과 자동으로 묶지 않는다.
+  ALTER TABLE face_tracks ADD COLUMN masked INTEGER NOT NULL DEFAULT 0 CHECK (masked IN (0, 1));
+  -- centroid를 만드는 데 쓴 얼굴 수
+  ALTER TABLE face_tracks ADD COLUMN face_count INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function openDb(file: string): DatabaseSync {

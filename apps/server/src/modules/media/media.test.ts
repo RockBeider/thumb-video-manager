@@ -6,9 +6,10 @@ import sharp from 'sharp';
 import { API, type CoverCandidate, type Job, type Settings, type VideoAssets, type VideoListResult } from '@tvm/shared';
 import type { AppOptions } from '../../app.ts';
 import type { Frame } from '../../core/contracts.ts';
+import { sampleTimes } from '../../core/frames.ts';
 import { createTestApp } from '../../core/testing.ts';
 import { parsePpm } from './extract.ts';
-import { sampleTimes, type GenerateOptions } from './generate.ts';
+import type { GenerateOptions } from './generate.ts';
 import { pickCandidates, scoreFrames } from './score.ts';
 
 type Ctx = Awaited<ReturnType<typeof createTestApp>>;

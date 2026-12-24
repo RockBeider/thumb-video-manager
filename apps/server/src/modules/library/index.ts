@@ -3,6 +3,7 @@ import { isAbsolute, resolve } from 'node:path';
 import { API, type Folder, type VideoListQuery, type VideoListResult } from '@tvm/shared';
 import type { RegisterModule } from '../../core/contracts.ts';
 import { HttpError } from '../../core/errors.ts';
+import { removeEmptyPeople, removeOrphanSheets } from '../../core/faces.ts';
 import { excludedFilter, groupFilter, groupIdSchema } from '../../core/groups.ts';
 import { containsPath } from '../../core/paths.ts';
 import { VIDEO_SELECT, toVideoItem } from '../../core/videos.ts';
@@ -48,12 +49,15 @@ export const registerLibrary: RegisterModule = (app, deps) => {
     },
   );
 
-  app.delete<{ Params: { id: number } }>('/api/folders/:id', { schema: { params: idParams } }, (request) => {
+  app.delete<{ Params: { id: number } }>('/api/folders/:id', { schema: { params: idParams } }, async (request) => {
     if (jobs.list().some((job) => job.status === 'running' || job.status === 'queued')) {
       throw new HttpError(409, '진행 중인 작업이 끝난 뒤에 제거하세요.');
     }
     const { changes } = db.prepare('DELETE FROM folders WHERE id = ?').run(request.params.id);
     if (!changes) throw new HttpError(404, '폴더를 찾을 수 없습니다.');
+    // 얼굴은 민감한 정보라 기록과 함께 이미지도 바로 지운다.
+    removeEmptyPeople(db);
+    await removeOrphanSheets(deps);
     return { ok: true };
   });
 

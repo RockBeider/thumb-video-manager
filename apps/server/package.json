@@ -13,6 +13,7 @@
     "@fastify/static": "^11.0.0",
     "@tvm/shared": "*",
     "fastify": "^5.12.10",
+    "onnxruntime-node": "^1.31.1",
     "sharp": "^0.35.6",
     "trash": "^10.1.1"
   }

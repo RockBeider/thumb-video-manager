@@ -29,6 +29,28 @@ export interface FrameHasher {
   saveFrameHashes(video: Video, frames: Frame[]): void;
 }
 
+/** 장면에서 찾은 얼굴 하나 */
+export interface DetectedFace {
+  /** 장면 크기에 대한 비율 0~1. 화면 밖으로 조금 나갈 수 있다. */
+  box: { x: number; y: number; width: number; height: number };
+  score: number;
+  /** 마스크를 썼을 가능성 0~1 */
+  mask: number;
+  /** 길이가 1인 특징값. 두 얼굴의 내적이 클수록 닮았다. */
+  embedding: Float32Array;
+  /** 얼굴 부분만 자른 정사각형 RGB 픽셀. 한 변은 FACE_SHEET.tileSize */
+  tile: Buffer;
+}
+
+export interface FaceEngine {
+  /** 모델이나 계산 방식이 바뀌면 값도 바꾼다. 다른 값으로 분석한 영상은 다시 분석한다. */
+  algo: string;
+  /** 모델을 준비한다. 처음에는 내려받으므로 오래 걸릴 수 있다. */
+  prepare(options: { signal: AbortSignal; onMessage: (message: string) => void }): Promise<void>;
+  /** 묶기에 쓸 만한 얼굴만 반환한다. */
+  detect(frame: Frame): Promise<DetectedFace[]>;
+}
+
 export interface JobContext {
   signal: AbortSignal;
   progress(update: { processed?: number; total?: number; message?: string }): void;
@@ -71,6 +93,9 @@ export interface Paths {
   dbFile: string;
   coversDir: string;
   spritesDir: string;
+  facesDir: string;
+  /** 얼굴 인식 모델을 내려받아 두는 폴더. 처음 쓸 때 만든다. */
+  modelsDir: string;
 }
 
 export interface CoreDeps {
@@ -85,6 +110,7 @@ export interface CoreDeps {
 export interface AppDeps extends CoreDeps {
   frames: FrameExtractor;
   hasher: FrameHasher;
+  faces: FaceEngine;
 }
 
 /** 각 모듈의 index.ts가 내보내는 라우트 등록 함수 */

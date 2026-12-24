@@ -8,6 +8,7 @@ const AFFECTED: Record<JobType, readonly (readonly string[])[]> = {
   scan: [queryKeys.folders, queryKeys.folderTree, queryKeys.groups, queryKeys.videos, queryKeys.duplicates],
   generate: [queryKeys.videos, queryKeys.duplicates, queryKeys.status],
   dedupe: [queryKeys.duplicates],
+  faces: [queryKeys.status],
 };
 
 function apply(client: QueryClient, job: Job): void {

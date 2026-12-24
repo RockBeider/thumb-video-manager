@@ -165,6 +165,7 @@ test('이전 버전 DB는 백업한 뒤 바꾸고 기존 기록을 유지한다'
   assert.ok(!existsSync(`${file}.v1.bak`), '새 DB는 백업하지 않는다');
 
   const old = new DatabaseSync(file);
+  old.exec('DROP TABLE people_distinct; DROP TABLE face_excluded_videos; DROP TABLE face_scans; DROP TABLE faces; DROP TABLE face_tracks; DROP TABLE people;');
   old.exec("DROP TABLE group_videos; DROP TABLE group_folders; DROP TABLE video_groups; PRAGMA user_version = 1; INSERT INTO folders VALUES (1, 'X:\\v', 0, NULL);");
   old.close();
   const db = openDb(file);

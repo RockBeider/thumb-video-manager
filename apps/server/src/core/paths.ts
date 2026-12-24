@@ -21,8 +21,11 @@ export function createPaths(dataDir: string): Paths {
     dbFile: join(dataDir, 'library.sqlite'),
     coversDir: join(dataDir, 'covers'),
     spritesDir: join(dataDir, 'sprites'),
+    facesDir: join(dataDir, 'faces'),
+    modelsDir: join(dataDir, 'models'),
   };
   mkdirSync(paths.coversDir, { recursive: true });
   mkdirSync(paths.spritesDir, { recursive: true });
+  mkdirSync(paths.facesDir, { recursive: true });
   return paths;
 }

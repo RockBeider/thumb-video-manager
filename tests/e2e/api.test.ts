@@ -55,6 +55,7 @@ const CASES: Record<keyof typeof API, [method: 'GET' | 'POST' | 'PUT' | 'PATCH' 
   // 앞에서 시작한 분석이 끝났는지에 따라 달라지지 않도록 따로 확인한다.
   peopleData: [],
   videoPeople: [['GET', API.videoPeople(NONE), null, 404]],
+  videoPerson: [['DELETE', API.videoPerson(NONE, NONE), null, 404]],
   faceSheet: [['GET', API.faceSheet(NONE), null, 404]],
   settings: [
     ['GET', API.settings, null, 200],

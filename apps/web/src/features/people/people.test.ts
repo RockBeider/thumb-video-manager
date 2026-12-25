@@ -24,6 +24,26 @@ test('이름 없는 마스크 인물은 켰을 때만 맨 뒤에 보여준다', 
   assert.deepEqual(ids(visiblePeople(people, 'unnamed', false)), [1, 4, 5]);
 });
 
+test('표시 이름이나 번호를 검색하고 이름과 마스크 필터를 함께 적용한다', () => {
+  const list = [...people, person(7, { name: '김Alice' })];
+  assert.deepEqual(ids(visiblePeople(list, 'named', false, { search: ' 김AL ' })), [7]);
+  assert.deepEqual(ids(visiblePeople(list, 'unnamed', false, { search: '김' })), []);
+  assert.deepEqual(ids(visiblePeople(list, 'all', false, { search: '2' })), []);
+  assert.deepEqual(ids(visiblePeople(list, 'all', true, { search: '2' })), [2]);
+});
+
+test('영상 수와 얼굴 수는 많은 순, 이름은 한글과 영문 순으로 정렬하고 방향을 바꾼다', () => {
+  const list = [person(1, { videoCount: 4 }), person(2, { name: 'beta', faceCount: 0 }), person(3, { name: '나', faceCount: 30 }), person(4, { name: '가' }), person(5, { name: 'Alice' })];
+  const sorted = (options: Parameters<typeof visiblePeople>[3]) => ids(visiblePeople(list, 'all', false, options));
+  assert.deepEqual(sorted({ sort: 'videoCount' }), [1, 2, 3, 4, 5]);
+  assert.deepEqual(sorted({ sort: 'videoCount', order: 'asc' }), [2, 3, 4, 5, 1]);
+  assert.deepEqual(sorted({ sort: 'faceCount' }), [3, 1, 4, 5, 2]);
+  assert.deepEqual(sorted({ sort: 'faceCount', order: 'asc' }), [2, 1, 4, 5, 3]);
+  assert.deepEqual(sorted({ sort: 'name' }), [4, 3, 5, 2, 1]);
+  assert.deepEqual(sorted({ sort: 'name', order: 'desc' }), [2, 5, 3, 4, 1]);
+  assert.deepEqual(ids(list), [1, 2, 3, 4, 5]);
+});
+
 test('영상 필터에는 이름이 있거나 영상이 둘 이상인 인물만 넣는다', () => {
   assert.deepEqual(filterChoices(people).map(personLabel), ['가', '나', '인물 1', '인물 4']);
 });

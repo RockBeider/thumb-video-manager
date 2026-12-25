@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import type { Job } from '@tvm/shared';
@@ -7,11 +7,39 @@ import { queryKeys, suggestionsKey } from '../../api/queries.ts';
 import { FaceTile } from '../../components/FaceTile.tsx';
 import { mergeJobSnapshot } from '../../components/jobs.ts';
 import { isMaskedSingle, personLabel } from '../../components/person.ts';
-import { SUGGESTION_COUNT, summarizeFacesJob, visiblePeople, type NameFilter } from './logic.ts';
+import { SUGGESTION_COUNT, summarizeFacesJob, visiblePeople, type NameFilter, type PeopleSort } from './logic.ts';
 import { ErrorMessage, MaskedBadge } from './parts.tsx';
 
 const FILTERS: [NameFilter, string][] = [['all', '전체'], ['named', '이름 있음'], ['unnamed', '이름 없음']];
+const SORTS: [PeopleSort, string][] = [['videoCount', '영상 수'], ['faceCount', '인식된 얼굴 수'], ['name', '이름 (가나다·ABC)']];
 const NO_FACES_JOB = summarizeFacesJob([]);
+
+/** 주소는 한 박자 늦게 바뀐다. 입력란에 바로 연결하면 한글 조합이 끊기므로 입력값을 따로 둔다. */
+function SearchBox({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [text, setText] = useState(value);
+  const applied = useRef(value);
+
+  // 상단 메뉴나 뒤로 가기로 주소가 바뀌면 입력란도 맞춘다.
+  useLayoutEffect(() => {
+    if (value === applied.current) return;
+    applied.current = value;
+    setText(value);
+  }, [value]);
+
+  return (
+    <input
+      type="search"
+      aria-label="이름이나 번호 검색"
+      placeholder="이름이나 번호 검색"
+      value={text}
+      onChange={(event) => {
+        applied.current = event.target.value;
+        setText(event.target.value);
+        onChange(event.target.value);
+      }}
+    />
+  );
+}
 
 export function PeoplePage() {
   const client = useQueryClient();
@@ -33,15 +61,20 @@ export function PeoplePage() {
   });
   const name = FILTERS.find(([value]) => value === params.get('name'))?.[0] ?? 'all';
   const withMasked = params.get('masked') === '1';
+  const search = params.get('q') ?? '';
+  const sort = SORTS.find(([value]) => value === params.get('sort'))?.[0] ?? 'videoCount';
+  const reversed = params.get('reverse') === '1';
+  const order = (sort === 'name') !== reversed ? 'asc' : 'desc';
   const change = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
+    if (key === 'sort') next.delete('reverse');
     if (value === null) next.delete(key);
     else next.set(key, value);
     setParams(next, { replace: true });
   };
 
   const maskedCount = people.data?.filter(isMaskedSingle).length ?? 0;
-  const shown = visiblePeople(people.data ?? [], name, withMasked);
+  const shown = visiblePeople(people.data ?? [], name, withMasked, { search, sort, order });
   const totals = suggestions.data?.totals;
   const suggested = totals ? totals.bare + totals.masked : 0;
   const visibleProblem = problem && !dismissed.includes(problem.id) ? problem : null;
@@ -71,6 +104,13 @@ export function PeoplePage() {
       {!!people.data?.length && (
         <>
           <div className="row filters">
+            <SearchBox value={search} onChange={(value) => change('q', value || null)} />
+            <div className="row">
+              <select aria-label="정렬 기준" value={sort} onChange={(event) => change('sort', event.target.value === 'videoCount' ? null : event.target.value)}>
+                {SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+              <button onClick={() => change('reverse', reversed ? null : '1')}>{order === 'asc' ? '오름차순' : '내림차순'}</button>
+            </div>
             <div className="row" role="group" aria-label="이름으로 거르기">
               {FILTERS.map(([value, label]) => (
                 <button key={value} aria-pressed={name === value} onClick={() => change('name', value === 'all' ? null : value)}>{label}</button>
@@ -84,14 +124,15 @@ export function PeoplePage() {
             )}
             <span className="count" role="status">{shown.length.toLocaleString()}명</span>
           </div>
-          {shown.length === 0 && <p className="empty hint">{name === 'named' ? '이름을 지은 인물이 없습니다.' : '조건에 맞는 인물이 없습니다.'}</p>}
+          {shown.length === 0 && <p className="empty hint">{search.trim() ? '검색 결과가 없습니다.' : name === 'named' ? '이름을 지은 인물이 없습니다.' : '조건에 맞는 인물이 없습니다.'}</p>}
           <ul className="cards">
             {shown.map((person) => (
               <li key={person.id}>
-                <Link to={`/people/${person.id}`}>
+                <Link to={{ pathname: `/people/${person.id}`, search: params.toString() }}>
                   {person.cover && <FaceTile face={person.cover} />}
                   <strong className={person.name === null ? 'unnamed' : undefined} title={personLabel(person)}>{personLabel(person)}</strong>
                   <span className="count">영상 {person.videoCount.toLocaleString()}개</span>
+                  {sort === 'faceCount' && <span className="count">얼굴 {person.faceCount.toLocaleString()}개</span>}
                   <MaskedBadge person={person} />
                 </Link>
               </li>

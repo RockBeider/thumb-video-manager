@@ -93,7 +93,14 @@ function Status() {
 function FaceData() {
   const client = useQueryClient();
   const status = useQuery({ queryKey: queryKeys.status, queryFn: api.status });
-  const remove = useMutation({ mutationFn: api.deletePeopleData, onSuccess: () => invalidatePeople(client) });
+  const remove = useMutation({
+    mutationFn: api.deletePeopleData,
+    onSuccess: () => {
+      // 인물 탭을 다시 열 때 삭제된 얼굴 이미지를 요청하지 않도록 이전 목록과 상세를 비운다.
+      client.removeQueries({ queryKey: queryKeys.people, type: 'inactive' });
+      return invalidatePeople(client);
+    },
+  });
   const bytes = status.data?.faceBytes;
   return (
     <section>

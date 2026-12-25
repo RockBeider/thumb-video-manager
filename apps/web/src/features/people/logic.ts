@@ -5,10 +5,32 @@ import { isMaskedSingle, personLabel } from '../../components/person.ts';
 export const SUGGESTION_COUNT = 30;
 
 export type NameFilter = 'all' | 'named' | 'unnamed';
+export type PeopleSort = 'videoCount' | 'faceCount' | 'name';
+const names = new Intl.Collator('ko', { sensitivity: 'base', numeric: true });
+
+interface ListOptions {
+  search?: string;
+  sort?: PeopleSort;
+  order?: 'asc' | 'desc';
+}
 
 /** 목록에 보여줄 인물. 마스크 인물은 함께 보더라도 뒤로 보낸다. */
-export function visiblePeople(people: readonly Person[], name: NameFilter, withMasked: boolean): Person[] {
-  const shown = people.filter((person) => name === 'all' || (person.name !== null) === (name === 'named'));
+export function visiblePeople(people: readonly Person[], name: NameFilter, withMasked: boolean, options: ListOptions = {}): Person[] {
+  const { search = '', sort, order = sort === 'name' ? 'asc' : 'desc' } = options;
+  const word = search.trim().toLowerCase();
+  const shown = people.filter((person) =>
+    (name === 'all' || (person.name !== null) === (name === 'named')) &&
+    (!word || personLabel(person).toLowerCase().includes(word)),
+  );
+  // 동점이면 서버 순서를 유지한다. 이름 없는 인물은 정렬 방향과 관계없이 뒤에 둔다.
+  if (sort) {
+    const direction = order === 'asc' ? 1 : -1;
+    shown.sort((a, b) => {
+      if (sort !== 'name') return direction * (a[sort] - b[sort]);
+      if (a.name === null || b.name === null) return Number(a.name === null) - Number(b.name === null);
+      return direction * names.compare(a.name, b.name);
+    });
+  }
   return [...shown.filter((person) => !isMaskedSingle(person)), ...(withMasked ? shown.filter(isMaskedSingle) : [])];
 }
 

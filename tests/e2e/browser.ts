@@ -180,6 +180,17 @@ export async function launchBrowser(workDir: string) {
       await evaluate((t: Target) => (locate(t) as HTMLInputElement).select(), target);
       await send('Input.insertText', { text });
     },
+    /** 비어 있는 입력란에 한글 입력기처럼 글자를 조합해 넣는다. syllables는 글자마다 조합되는 순서다. */
+    async compose(target: Target, syllables: string[][]) {
+      await page.click(target);
+      for (const steps of syllables) {
+        for (const text of steps) {
+          await send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+          await sleep(50);
+        }
+        await send('Input.insertText', { text: steps.at(-1) });
+      }
+    },
     /** 숨겨진 파일 입력란에 파일을 고른다. */
     async chooseFile(css: string, file: string) {
       const { root } = await send('DOM.getDocument');

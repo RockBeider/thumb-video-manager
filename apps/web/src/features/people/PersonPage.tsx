@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { FaceRef, Person, PersonDetail } from '@tvm/shared';
 import { api } from '../../api/client.ts';
 import { invalidatePeople, personKey } from '../../api/queries.ts';
@@ -21,13 +21,18 @@ interface Selection {
 }
 const NOTHING: Selection = { kind: 'videos', ids: new Set() };
 
+function PeopleLink() {
+  const { search } = useLocation();
+  return <Link to={{ pathname: '/people', search }}>인물 목록으로</Link>;
+}
+
 export function PersonPage() {
   const id = Number(useParams().id);
   const person = useQuery({ queryKey: personKey(id), queryFn: () => api.person(id), enabled: Number.isSafeInteger(id) });
   if (person.data) return <PersonView key={id} person={person.data} />;
   return (
     <div className="people">
-      <Link to="/people">인물 목록으로</Link>
+      <PeopleLink />
       {person.isLoading && <p className="hint">인물을 불러오는 중입니다.</p>}
       {!person.isLoading && <p className="empty hint" role="alert">{person.error?.message ?? '인물을 찾을 수 없습니다.'}</p>}
     </div>
@@ -120,7 +125,7 @@ function PersonView({ person }: { person: PersonDetail }) {
   const [first] = selection.ids;
   return (
     <div className="people person">
-      <Link to="/people">인물 목록으로</Link>
+      <PeopleLink />
       <header className="row">
         {person.cover && <FaceTile face={person.cover} />}
         <div className="stack">

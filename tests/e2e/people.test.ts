@@ -111,6 +111,35 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
     await texts('.cards strong', ['빨강']);
   });
 
+  await step('인물을 검색하고 정렬한 뒤 상세 화면에서 돌아와도 조건이 유지된다', async () => {
+    const search = { css: '.filters input[type=search]' };
+    await browser.fill(search, '파랑');
+    await browser.find({ css: '.people .empty', text: '검색 결과가 없습니다.' });
+    await browser.fill(search, '빨');
+    await browser.find({ css: '.filters [role=status]', text: '1명' });
+    await choose('.filters select', '인식된 얼굴 수');
+    await browser.find({ css: '.cards .count', text: '얼굴' });
+    await choose('.filters select', '이름');
+    await browser.click({ css: '.filters button', text: '오름차순' });
+    await browser.click({ css: '.cards a', text: '빨강' });
+    await browser.find({ css: '.person h1', text: '빨강' });
+    await browser.evaluate(() => history.back());
+    await browser.find({ css: '.filters button', text: '내림차순' });
+    assert.equal(await browser.evaluate(() => document.querySelector<HTMLInputElement>('.filters input[type=search]')?.value), '빨');
+    assert.equal(await browser.evaluate(() => document.querySelector<HTMLSelectElement>('.filters select')?.value), 'name');
+    await browser.find({ css: '.filters button[aria-pressed=true]', text: '이름 있음' });
+  });
+
+  await step('상단 메뉴로 조건을 지우고, 한글을 조합해 입력해도 글자가 깨지지 않는다', async () => {
+    const search = { css: '.filters input[type=search]' };
+    const value = () => browser.evaluate(() => document.querySelector<HTMLInputElement>('.filters input[type=search]')?.value);
+    await browser.click({ css: '.topbar a', text: '인물' });
+    await browser.waitFor('빈 검색창', async () => (await value()) === '');
+    await browser.compose(search, [['ㅃ', '빠', '빨'], ['ㄱ', '가', '강']]);
+    await texts('.cards strong', ['빨강']);
+    assert.equal(await value(), '빨강');
+  });
+
   await step('제안에서 건너뛰고, 다른 사람과 같은 사람을 고른다', async () => {
     // 접히는 개수를 넘기도록 빨강을 나머지 영상에도 잠시 지정한다.
     const tagged = await Promise.all(['four.mp4', 'mask-one.mp4', 'mask-two.mp4', 'nobody.mp4'].map(videoId));

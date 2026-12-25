@@ -30,7 +30,7 @@ export function PersonPicker({ title, exceptId, taggedIds, onCreate, onPick, onC
   }, []);
 
   const word = search.trim().toLowerCase();
-  const all = visiblePeople(people.data ?? [], 'all', true).filter((person) => person.id !== exceptId && !taggedIds?.includes(person.id) && personLabel(person).toLowerCase().includes(word));
+  const all = visiblePeople(people.data ?? [], 'all', true, { search }).filter((person) => person.id !== exceptId && !taggedIds?.includes(person.id));
   const shown = [...all.filter(({ name }) => name !== null), ...all.filter(({ name }) => name === null)];
   return (
     <dialog

@@ -32,6 +32,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 .jobbar button { white-space: nowrap; }
 .jobbar-error { color: var(--danger); }
 
+.setup-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--danger); overflow-wrap: anywhere; }
+.setup-notice a { color: var(--accent); }
+
 .thumb { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #000; border-radius: var(--radius); }
 .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .thumb-empty { position: absolute; inset: 0; display: grid; place-items: center; color: #9aa4ae; }

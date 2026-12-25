@@ -1,6 +1,7 @@
 import type { CoverCandidate, CoverSource, SpriteInfo, Video } from '@tvm/shared';
 import type { CoreDeps } from '../../core/contracts.ts';
 import { transaction } from '../../core/db.ts';
+import { requireImages, requireNotMoving } from '../../core/image-dir.ts';
 import { removeImage, saveImage } from '../../core/image-files.ts';
 
 export interface AssetRow {
@@ -23,7 +24,7 @@ export interface Generated {
 export const isUserCover = (row: AssetRow | undefined): boolean =>
   !!row?.cover_file && (row.cover_source === 'frame' || row.cover_source === 'upload');
 
-export function createAssetStore({ db, paths }: CoreDeps) {
+export function createAssetStore({ db, jobs, paths }: CoreDeps) {
   const get = (videoId: number) =>
     db.prepare('SELECT * FROM video_assets WHERE video_id = ?').get(videoId) as AssetRow | undefined;
 
@@ -34,6 +35,8 @@ export function createAssetStore({ db, paths }: CoreDeps) {
     get,
 
     async saveCover(videoId: number, image: Buffer, source: CoverSource, timeSec: number | null): Promise<void> {
+      await requireImages(paths);
+      requireNotMoving(jobs);
       const file = await saveImage(paths.coversDir, videoId, image);
       try {
         const replaced = transaction(db, () => {

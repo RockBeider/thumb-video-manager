@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS, type Settings, type SystemStatus } from '@tvm/shared'
 import type { CoreDeps, Ffmpeg } from '../../core/contracts.ts';
 import { HttpError } from '../../core/errors.ts';
 import { createFfmpeg } from '../../core/ffmpeg.ts';
+import { imagesAvailable } from '../../core/image-dir.ts';
 
 const ranges = {
   frameCount: [10, 400],
@@ -39,7 +40,10 @@ export async function updateSettings({ settings }: CoreDeps, body: unknown) {
       }))];
     } else if (key === 'ffmpegPath' || key === 'ffprobePath') {
       if (typeof value !== 'string') throw new HttpError(400, '실행 파일 경로를 입력하세요.');
-      patch[key] = value.trim();
+      // 탐색기의 "경로로 복사"는 큰따옴표를 붙인다.
+      patch[key] = value.trim().replace(/^"(.*)"$/, '$1');
+    } else if (key === 'imageDir') {
+      throw new HttpError(400, '저장 위치는 이미지를 옮기는 기능으로 바꾸세요.');
     } else if (key === 'autoAnalyzePeople') {
       if (typeof value !== 'boolean') throw new HttpError(400, '인물 자동 분석 설정은 참/거짓 값이어야 합니다.');
       patch.autoAnalyzePeople = value;
@@ -83,9 +87,11 @@ async function folderBytes(dir: string): Promise<number> {
 }
 
 export async function systemStatus({ db, ffmpeg: runner, paths }: CoreDeps): Promise<SystemStatus> {
+  const available = await imagesAvailable(paths);
+  const imageBytes = (dir: string) => (available ? folderBytes(dir) : 0);
   const [ffmpeg, ffprobe, covers, sprites, faces] = await Promise.all([
     describe(runner, 'ffmpeg'), describe(runner, 'ffprobe'),
-    folderBytes(paths.coversDir), folderBytes(paths.spritesDir), folderBytes(paths.facesDir),
+    imageBytes(paths.coversDir), imageBytes(paths.spritesDir), imageBytes(paths.facesDir),
   ]);
   const { features } = db.prepare('SELECT COALESCE(SUM(LENGTH(embedding)), 0) AS features FROM faces').get() as { features: number };
   const manualTagCount = Number(db.prepare('SELECT COUNT(*) AS n FROM video_people').get()!.n);

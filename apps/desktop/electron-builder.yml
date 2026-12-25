@@ -1,0 +1,41 @@
+appId: local.thumb-video-manager
+productName: 영상 썸네일 관리
+directories:
+  app: dist/app
+  output: dist/installer
+# 네이티브 패키지는 Node-API를 쓰므로 Electron용으로 다시 빌드하지 않는다.
+npmRebuild: false
+files:
+  - "**/*"
+  - "!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**"
+  - "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"
+# 네이티브 파일과 실행 파일은 압축 파일 안에서 실행할 수 없다.
+asarUnpack:
+  - "node_modules/sharp/**"
+  - "node_modules/@img/**"
+  - "node_modules/onnxruntime-node/**"
+  - "node_modules/trash/lib/windows-trash.exe"
+extraResources:
+  - from: dist/models
+    to: models
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+electronLanguages: [ko, en-US]
+win:
+  # 설치 폴더 이름도 이 이름이 된다. 제거할 때 그 폴더를 통째로 지우므로 데이터 폴더, 이미지 폴더의 이름(thumb-video-manager)과 달라야 한다.
+  executableName: thumb-video-manager-app
+  icon: dist/icon.png
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  include: installer.nsh
+  # 자동 업데이트용 파일을 만들지 않는다.
+  differentialPackage: false
+  artifactName: thumb-video-manager-setup-${version}.${ext}

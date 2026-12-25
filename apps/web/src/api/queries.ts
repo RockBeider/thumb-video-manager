@@ -11,6 +11,7 @@ export const queryKeys = {
   people: ['people'],
   settings: ['settings'],
   status: ['status'],
+  setup: ['setup'],
   jobs: ['jobs'],
 } as const;
 

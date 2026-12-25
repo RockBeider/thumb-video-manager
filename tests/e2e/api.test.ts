@@ -57,6 +57,8 @@ const CASES: Record<keyof typeof API, [method: 'GET' | 'POST' | 'PUT' | 'PATCH' 
   videoPeople: [['GET', API.videoPeople(NONE), null, 404]],
   videoPerson: [['DELETE', API.videoPerson(NONE, NONE), null, 404]],
   faceSheet: [['GET', API.faceSheet(NONE), null, 404]],
+  setup: [['GET', API.setup, null, 200]],
+  imageLocation: [['POST', API.imageLocation, { path: 'relative' }, 400]],
   settings: [
     ['GET', API.settings, null, 200],
     ['PATCH', API.settings, {}, 200],

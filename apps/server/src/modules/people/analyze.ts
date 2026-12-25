@@ -4,6 +4,7 @@ import type { AppDeps, Frame, JobContext, PeopleAnalyzeOptions } from '../../cor
 import { removeOrphanSheets } from '../../core/faces.ts';
 import { sampleTimes } from '../../core/frames.ts';
 import { groupFilter } from '../../core/groups.ts';
+import { requireImages } from '../../core/image-dir.ts';
 import { assignPeople } from './assign.ts';
 import { type FaceSpace, readSpace } from './space.ts';
 import type { FaceStore, FoundFace } from './store.ts';
@@ -60,6 +61,7 @@ async function analyzeOne({ faces: engine }: AnalyzeDeps, store: FaceStore, spac
 export async function analyzePeople(deps: AnalyzeDeps, store: FaceStore, options: AnalyzeOptions, ctx: JobContext): Promise<void> {
   const { signal, progress } = ctx;
   if (!deps.ffmpeg.locate('ffmpeg')) throw new Error('ffmpeg 실행 파일을 찾을 수 없습니다. 설정에서 경로를 지정하세요.');
+  await requireImages(deps.paths);
   await removeOrphanSheets(deps);
   const targets = await findTargets(deps, options);
   progress({ processed: 0, total: targets.length });

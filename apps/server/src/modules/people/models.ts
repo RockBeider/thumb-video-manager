@@ -27,7 +27,7 @@ export const MASK_CLASSIFIER: ModelFile = {
   sha256: 'fcc9e8d5a19b8000e11fbae4e2cb40315c477c32c5dbf533d3a00f84fd258c00',
 };
 
-const NOTICE = `얼굴 인식 모델의 출처와 라이선스
+export const NOTICE = `얼굴 인식 모델의 출처와 라이선스
 
 ${DETECTOR.name}
   YuNet, Copyright (c) 2020 Shiqi Yu. MIT License
@@ -46,11 +46,17 @@ ${MASK_CLASSIFIER.name}
 const TIMEOUT_MS = 10 * 60_000;
 const matches = (data: Buffer, { sha256 }: ModelFile) => createHash('sha256').update(data).digest('hex') === sha256;
 
+/** 모델 파일을 읽는다. 없거나 내용이 다르면 null */
+export async function readModel(dir: string, model: ModelFile): Promise<Buffer | null> {
+  const data = await readFile(join(dir, model.name)).catch(() => null);
+  return data && matches(data, model) ? data : null;
+}
+
 /** 받아 둔 모델을 읽는다. 없거나 손상되었으면 내려받는다. 영상이나 얼굴 정보는 보내지 않는다. */
 export async function loadModel(dir: string, model: ModelFile, signal: AbortSignal, request: typeof fetch = fetch): Promise<Buffer> {
   const path = join(dir, model.name);
-  const saved = await readFile(path).catch(() => null);
-  if (saved && matches(saved, model)) return saved;
+  const saved = await readModel(dir, model);
+  if (saved) return saved;
 
   let data: Buffer;
   try {

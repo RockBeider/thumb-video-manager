@@ -3,6 +3,7 @@ import type { AppDeps } from '../../core/contracts.ts';
 import { removeFaceBackups, transaction } from '../../core/db.ts';
 import { HttpError } from '../../core/errors.ts';
 import { removeEmptyPeople, removeOrphanSheets } from '../../core/faces.ts';
+import { requireImages, requireNotMoving } from '../../core/image-dir.ts';
 import { removeImage } from '../../core/image-files.ts';
 import type { FaceStore } from './store.ts';
 import { findSimilarPeople } from './suggest.ts';
@@ -145,6 +146,9 @@ export async function deleteFaceData(deps: AppDeps): Promise<void> {
   if (jobs.list().some((job) => job.type === 'faces' && (job.status === 'running' || job.status === 'queued'))) {
     throw new HttpError(409, '인물 분석을 취소하거나 끝난 뒤에 지우세요.');
   }
+  requireNotMoving(jobs);
+  // 기록만 지우고 얼굴 이미지를 남기는 일이 없게 먼저 확인한다.
+  await requireImages(deps.paths);
   transaction(db, () => {
     for (const table of ['people_distinct', 'people', 'faces', 'face_tracks', 'face_scans']) db.exec(`DELETE FROM ${table}`);
   });

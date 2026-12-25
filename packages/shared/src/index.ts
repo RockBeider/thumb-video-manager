@@ -215,7 +215,7 @@ export interface VideoPeople {
 }
 
 // ---------- 작업 ----------
-export type JobType = 'scan' | 'generate' | 'dedupe' | 'faces';
+export type JobType = 'scan' | 'generate' | 'dedupe' | 'faces' | 'images';
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 
 export interface Job {
@@ -248,6 +248,8 @@ export interface Settings {
   videoExtensions: string[];
   /** 스캔으로 새 영상이나 바뀐 영상을 찾으면 인물 분석을 자동으로 이어서 실행한다. */
   autoAnalyzePeople: boolean;
+  /** 커버, 스프라이트, 얼굴 이미지를 두는 폴더. 비어 있으면 데이터 폴더. API.imageLocation으로만 바꾼다. */
+  imageDir: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -259,7 +261,29 @@ export const DEFAULT_SETTINGS: Settings = {
   similarityThreshold: 0.85,
   videoExtensions: ['.mp4', '.mkv', '.avi', '.mov', '.wmv', '.webm', '.m4v', '.ts', '.m2ts', '.mpg', '.mpeg', '.flv'],
   autoAnalyzePeople: true,
+  imageDir: '',
 };
+
+/** 영상을 처리하는 데 필요한 것이 갖춰졌는지. 모든 화면에서 확인하므로 가볍게 본다. */
+export interface SetupStatus {
+  ffmpeg: boolean;
+  ffprobe: boolean;
+  /** 실제로 쓰는 이미지 폴더 */
+  imageDir: string;
+  imageDirIsDefault: boolean;
+  /** 드라이브가 분리되는 등 이미지 폴더에 접근할 수 없으면 false */
+  imagesAvailable: boolean;
+}
+
+export interface ImageLocation {
+  /** 이미지를 저장할 폴더. 비어 있으면 데이터 폴더 */
+  path: string;
+  /** 지금 폴더에 접근할 수 없을 때, 이전 이미지를 옮기지 않고 위치만 바꾼다. */
+  abandon?: boolean;
+}
+
+/** ffmpeg가 없을 때 안내하는 주소. 설치본이 밖으로 여는 주소는 이것뿐이다. */
+export const FFMPEG_DOWNLOAD_URL = 'https://ffmpeg.org/download.html';
 
 export interface SystemStatus {
   ffmpeg: { path: string; version: string } | null;
@@ -331,6 +355,8 @@ export const API = {
 
   settings: '/api/settings', //                   GET Settings / PATCH Partial<Settings> -> Settings
   status: '/api/status', //                       GET SystemStatus
+  setup: '/api/setup', //                         GET SetupStatus
+  imageLocation: '/api/images/location', //       POST ImageLocation -> Job. 이미지를 옮기고 저장 위치를 바꾼다
   open: (id: number) => `/api/videos/${id}/open`, //     POST 기본 플레이어로 열기
   reveal: (id: number) => `/api/videos/${id}/reveal`, // POST 탐색기에서 보기
   trash: '/api/videos/trash', //                  POST {ids} -> TrashResult

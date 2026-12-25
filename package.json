@@ -15,6 +15,7 @@
     "dev:web": "npm run dev -w @tvm/web",
     "build": "npm run build -w @tvm/web",
     "start": "npm run build && npm run start -w @tvm/server",
+    "dist": "npm run build && npm run dist -w @tvm/desktop",
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test --workspaces --if-present"
   },

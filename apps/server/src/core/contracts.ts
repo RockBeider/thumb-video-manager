@@ -91,6 +91,8 @@ export interface Ffmpeg {
 export interface Paths {
   dataDir: string;
   dbFile: string;
+  /** 아래 세 폴더의 위치. 설정에 따라 실행 중에도 바뀌므로 값을 따로 보관하지 않는다. */
+  imagesDir: string;
   coversDir: string;
   spritesDir: string;
   facesDir: string;

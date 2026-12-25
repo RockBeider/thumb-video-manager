@@ -3,7 +3,7 @@ import sharp from 'sharp';
 import { FACE_SHEET } from '@tvm/shared';
 import type { CoreDeps, DetectedFace, FaceEngine, Frame } from '../../core/contracts.ts';
 import { alignFace, FACE_SIZE, type Point } from './align.ts';
-import { DETECTOR, loadModel, MASK_CLASSIFIER, RECOGNIZER } from './models.ts';
+import { DETECTOR, loadModel, MASK_CLASSIFIER, readModel, RECOGNIZER } from './models.ts';
 
 const INPUT = 640;
 const MASK_INPUT = 224;
@@ -126,7 +126,7 @@ interface Models {
   maskClassifier: InferenceSession;
 }
 
-export function createFaceEngine({ paths }: CoreDeps): FaceEngine {
+export function createFaceEngine({ paths }: Pick<CoreDeps, 'paths'>, bundledModelsDir?: string): FaceEngine {
   let models: Models | null = null;
 
   const infer = async (session: InferenceSession, input: Float32Array, shape: number[]): Promise<Outputs> => {
@@ -139,9 +139,11 @@ export function createFaceEngine({ paths }: CoreDeps): FaceEngine {
 
     async prepare({ signal, onMessage }) {
       if (models) return;
-      onMessage('얼굴 인식 모델을 준비하는 중 (처음에는 약 49MB를 내려받습니다)');
+      onMessage(`얼굴 인식 모델을 준비하는 중${bundledModelsDir ? '' : ' (처음에는 약 49MB를 내려받습니다)'}`);
       const files: Buffer[] = [];
-      for (const model of [DETECTOR, RECOGNIZER, MASK_CLASSIFIER]) files.push(await loadModel(paths.modelsDir, model, signal));
+      for (const model of [DETECTOR, RECOGNIZER, MASK_CLASSIFIER]) {
+        files.push((bundledModelsDir && (await readModel(bundledModelsDir, model))) || (await loadModel(paths.modelsDir, model, signal)));
+      }
       // 네이티브 모듈을 불러오지 못해도 다른 기능은 쓸 수 있게 필요할 때 불러온다.
       const ort = await import('onnxruntime-node');
       const [detector, recognizer, maskClassifier] = await Promise.all(files.map((file) => ort.InferenceSession.create(file, { logSeverityLevel: 3 })));

@@ -7,6 +7,7 @@ import { PersonPage } from '../features/people/PersonPage.tsx';
 import { SuggestionsPage } from '../features/people/SuggestionsPage.tsx';
 import { SettingsPage } from '../features/settings/index.tsx';
 import { JobBar } from './JobBar.tsx';
+import { SetupNotice } from './SetupNotice.tsx';
 import { useJobEvents } from './useJobs.ts';
 
 export function App() {
@@ -25,6 +26,7 @@ export function App() {
           <NavLink to="/settings">설정</NavLink>
         </nav>
       </header>
+      <SetupNotice />
       <JobBar />
       <main>
         <Routes>

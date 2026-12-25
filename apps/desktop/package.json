@@ -1,0 +1,17 @@
+{
+  "name": "@tvm/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dist": "node build.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@tvm/server": "*",
+    "@tvm/shared": "*",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "rolldown": "^1.6.0"
+  }
+}

@@ -6,7 +6,7 @@
 
 - 이 PC에서만 접속하는 로컬 웹앱이다. 서버는 `127.0.0.1`에만 연다.
 - 원본 영상은 읽기만 한다. 예외는 사용자가 직접 고른 파일을 휴지통으로 보내는 기능(T4)과 중복 목록에서 사용자가 선택하고 삭제를 확정한 파일을 즉시 영구 삭제하는 기능(T8)이다.
-- 생성물은 데이터 폴더(`%LOCALAPPDATA%\thumb-video-manager`)에 둔다.
+- 생성물은 데이터 폴더(`%LOCALAPPDATA%\thumb-video-manager`)에 둔다. 이미지(커버, 스프라이트, 얼굴)는 사용자가 설정에서 다른 폴더로 옮길 수 있으므로 `deps.paths`로만 접근한다.
 - 재생은 PC의 기본 플레이어가 맡는다. 변환 스트리밍은 만들지 않는다.
 - Stash(AGPL-3.0)는 동작 원리만 참고한다. 코드를 가져오거나 옮겨 적지 않는다.
 
@@ -24,6 +24,7 @@
 | T6 중복 비교 화면 | TSK-GPC6MB | `apps/web/src/features/duplicates` | T0 |
 | T7 통합 검증 | TSK-AANQM3 | `tests/e2e` | T1~T6, T3-1 |
 | T8 중복 영상 선택 영구 삭제 | TSK-K71JPG | `apps/server/src/modules/system`, `apps/web/src/features/duplicates`, 동결 파일(사용자 승인) | T7 |
+| T9 Windows 실행 파일 | TSK-W8DBEF | `apps/desktop`, 동결 파일(사용자 승인) | T7 |
 | T10 그룹 | TSK-M492J2 | `apps/server/src/modules/groups`, `apps/web/src/features/groups`, 동결 파일(사용자 승인) | T7 |
 | T12 인물 | TSK-GDFH6P | `apps/server/src/modules/people`, `apps/web/src/features/people`, 동결 파일(사용자 승인) | T10 |
 
@@ -41,7 +42,7 @@ T2~T6은 동시에 진행할 수 있다. 상세는 `docs/tasks/T<번호>-*.md`�
 ## 실행과 검사
 
 ```
-npm run dev:server      # http://127.0.0.1:4870
+npm run dev:server      # http://127.0.0.1:24870
 npm run dev:web         # http://127.0.0.1:5173 (/api는 서버로 전달)
 npm run typecheck
 node --test "apps/server/src/modules/<모듈>/*.test.ts"

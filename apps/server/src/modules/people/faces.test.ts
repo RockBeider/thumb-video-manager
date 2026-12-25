@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -9,7 +9,7 @@ import { alignFace, FACE_SIZE, fitTransform, type Point } from './align.ts';
 import { cluster, pack } from './cluster.ts';
 import { decode, isUsable, normalize, type Candidate } from './engine.ts';
 import { averageLinkage, type LinkageInput } from './linkage.ts';
-import { loadModel } from './models.ts';
+import { loadModel, readModel } from './models.ts';
 
 const TEMPLATE: Point[] = [
   [38.2946, 51.6963],
@@ -160,4 +160,14 @@ test('모델을 받지 못하거나 내용이 다르면 이유를 알리고 파�
   await assert.rejects(loadModel(dir, model, never, async () => new Response('', { status: 503 })), /서버 응답 503/);
   await assert.rejects(loadModel(dir, model, never, async () => new Response('other')), /원본과 달라/);
   assert.throws(() => readdirSync(dir));
+});
+
+test('설치본에 넣은 모델은 내용이 맞을 때만 쓴다', async (t) => {
+  const { dir, body, model } = modelDir(t);
+  assert.equal(await readModel(dir, model), null);
+  mkdirSync(dir);
+  writeFileSync(join(dir, model.name), 'broken');
+  assert.equal(await readModel(dir, model), null);
+  writeFileSync(join(dir, model.name), body);
+  assert.deepEqual(await readModel(dir, model), body);
 });

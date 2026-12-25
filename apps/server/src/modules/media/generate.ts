@@ -2,6 +2,7 @@ import { access, readdir } from 'node:fs/promises';
 import type { Video } from '@tvm/shared';
 import type { AppDeps, Frame, JobContext } from '../../core/contracts.ts';
 import { sampleTimes } from '../../core/frames.ts';
+import { requireImages } from '../../core/image-dir.ts';
 import { isUserCover, type AssetStore } from './assets.ts';
 import { COVER_MAX_SIZE, encodeFrame, encodeSprite } from './images.ts';
 import { pickCandidates, scoreFrames } from './score.ts';
@@ -41,6 +42,7 @@ async function findTargets({ db, paths }: AppDeps, { videoIds, force }: Generate
 
 export async function generateAssets(deps: AppDeps, assets: AssetStore, options: GenerateOptions, ctx: JobContext): Promise<void> {
   if (!deps.ffmpeg.locate('ffmpeg')) throw new Error('ffmpeg 실행 파일을 찾을 수 없습니다. 설정에서 경로를 지정하세요.');
+  await requireImages(deps.paths);
 
   const targets = await findTargets(deps, options);
   let done = 0;

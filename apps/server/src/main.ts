@@ -1,7 +1,7 @@
 import { createApp } from './app.ts';
 import { defaultDataDir } from './core/paths.ts';
 
-const port = Number(process.env.TVM_PORT ?? 4870);
+const port = Number(process.env.TVM_PORT ?? 24870);
 const { app, deps } = await createApp({ dataDir: defaultDataDir() });
 await app.listen({ host: '127.0.0.1', port });
 

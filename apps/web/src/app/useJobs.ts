@@ -10,6 +10,7 @@ const AFFECTED: Record<JobType, readonly (readonly string[])[]> = {
   generate: [queryKeys.videos, queryKeys.duplicates, queryKeys.status],
   dedupe: [queryKeys.duplicates],
   faces: [queryKeys.people, queryKeys.videos, queryKeys.status],
+  images: [queryKeys.setup, queryKeys.status],
 };
 
 function apply(client: QueryClient, job: Job): void {

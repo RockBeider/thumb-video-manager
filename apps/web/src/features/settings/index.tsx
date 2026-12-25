@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Settings } from '@tvm/shared';
+import { FFMPEG_DOWNLOAD_URL, type Settings } from '@tvm/shared';
 import { api } from '../../api/client.ts';
 import { invalidatePeople, queryKeys } from '../../api/queries.ts';
 import { formatBytes } from '../../components/format.ts';
+import { missingTools } from '../../components/setup.ts';
+import { ImageLocation } from './ImageLocation.tsx';
 import './settings.css';
 
 function ErrorMessage({ error }: { error: Error | null }) {
@@ -59,6 +61,23 @@ function Folders() {
   );
 }
 
+function FfmpegGuide() {
+  const { data } = useQuery({ queryKey: queryKeys.setup, queryFn: api.setup });
+  const missing = data && missingTools(data);
+  if (!missing) return null;
+  return (
+    <div className="stack guide">
+      <strong>{missing} 설치 방법</strong>
+      <ol>
+        <li><a href={FFMPEG_DOWNLOAD_URL} target="_blank" rel="noreferrer">ffmpeg 내려받기 페이지</a>에서 Windows용 파일을 받습니다.</li>
+        <li>압축을 풀고, <b>bin</b> 폴더에서 ffmpeg.exe와 ffprobe.exe를 찾습니다.</li>
+        <li>아래 칸에 두 파일의 전체 경로를 적고 저장합니다.</li>
+      </ol>
+      <small>PATH에 추가했다면 경로를 적지 않아도 되지만 앱을 다시 켜야 합니다.</small>
+    </div>
+  );
+}
+
 function Status() {
   const status = useQuery({ queryKey: queryKeys.status, queryFn: api.status });
   const data = status.data;
@@ -77,13 +96,13 @@ function Status() {
             {data[tool] ? <>
               <span>{data[tool].version.split(' Copyright')[0]}</span>
               <small>{data[tool].path}</small>
-            </> : <p className="error">실행 파일 경로를 확인하세요.</p>}
+            </> : <p className="error">찾을 수 없습니다. 실행 파일 항목의 설치 방법을 확인하세요.</p>}
           </div>
         ))}
         <div className="tool divider">
           <strong>커버 및 스프라이트 용량</strong>
           <b className="size">{formatBytes(data.cacheBytes)}</b>
-          <small>데이터 폴더 · {data.dataDir}</small>
+          <small>영상 목록과 설정 · {data.dataDir}</small>
         </div>
       </>}
     </section>
@@ -105,7 +124,7 @@ function FaceData() {
   return (
     <section>
       <h2>얼굴 데이터</h2>
-      <p>영상에서 찾은 얼굴 이미지와 특징값, 직접 지정한 인물 정보입니다. 이 PC에만 저장합니다.</p>
+      <p>영상에서 찾은 얼굴 이미지와 특징값, 직접 지정한 인물 정보입니다. 인터넷으로 보내지 않습니다.</p>
       <div className="row">
         <b className="size">{bytes === undefined ? '-' : formatBytes(bytes)}</b>
         {!!status.data?.manualTagCount && <span>직접 지정 {status.data.manualTagCount.toLocaleString()}건</span>}
@@ -135,7 +154,7 @@ function Editor({ saved }: { saved: Settings }) {
     mutationFn: api.updateSettings,
     onSuccess: (settings) => {
       client.setQueryData(queryKeys.settings, settings);
-      void client.invalidateQueries({ queryKey: queryKeys.status });
+      for (const queryKey of [queryKeys.status, queryKeys.setup]) void client.invalidateQueries({ queryKey });
       setDirty(false);
     },
   });
@@ -177,10 +196,11 @@ function Editor({ saved }: { saved: Settings }) {
           </label>
           <small>
             스캔으로 새 영상이나 바뀐 영상을 찾으면 썸네일 생성 뒤에 인물 분석을 자동으로 실행합니다.
-            영상 하나에 10여 초가 걸리며, 처음 실행할 때 얼굴 인식 모델(약 49MB)을 내려받습니다.
+            영상 하나에 10여 초가 걸립니다. 얼굴 인식 모델이 없으면 처음 실행할 때 약 49MB를 내려받습니다.
           </small>
         </div>
         <h2 className="divider">실행 파일</h2>
+        <FfmpegGuide />
         <p>경로를 비워 두면 자동으로 찾습니다.</p>
         {(['ffmpegPath', 'ffprobePath'] as const).map((key) => (
           <label key={key}>{key.slice(0, -4)} 경로
@@ -210,9 +230,9 @@ export function SettingsPage() {
     <div className="settings">
       <h1>설정</h1>
       <div className="columns">
-        {settings.data ? <Editor key={JSON.stringify(settings.data)} saved={settings.data} /> :
+        {settings.data ? <Editor key={JSON.stringify({ ...settings.data, imageDir: '' })} saved={settings.data} /> :
           settings.isPending ? <p>설정을 불러오는 중입니다.</p> : <ErrorMessage error={settings.error} />}
-        <div className="stack"><Folders /><Status /><FaceData /></div>
+        <div className="stack"><Folders /><Status /><ImageLocation /><FaceData /></div>
       </div>
     </div>
   );

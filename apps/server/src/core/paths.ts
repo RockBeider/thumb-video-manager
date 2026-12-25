@@ -15,17 +15,24 @@ export function containsPath(parent: string, child: string): boolean {
   return target === base || target.startsWith(base.endsWith(sep) ? base : base + sep);
 }
 
-export function createPaths(dataDir: string): Paths {
-  const paths = {
+/** imageDir는 사용자가 고른 이미지 폴더를 준다. 비어 있으면 데이터 폴더를 쓴다. */
+export function createPaths(dataDir: string, imageDir: () => string): Paths {
+  mkdirSync(dataDir, { recursive: true });
+  return {
     dataDir,
     dbFile: join(dataDir, 'library.sqlite'),
-    coversDir: join(dataDir, 'covers'),
-    spritesDir: join(dataDir, 'sprites'),
-    facesDir: join(dataDir, 'faces'),
     modelsDir: join(dataDir, 'models'),
+    get imagesDir() {
+      return imageDir() || dataDir;
+    },
+    get coversDir() {
+      return join(this.imagesDir, 'covers');
+    },
+    get spritesDir() {
+      return join(this.imagesDir, 'sprites');
+    },
+    get facesDir() {
+      return join(this.imagesDir, 'faces');
+    },
   };
-  mkdirSync(paths.coversDir, { recursive: true });
-  mkdirSync(paths.spritesDir, { recursive: true });
-  mkdirSync(paths.facesDir, { recursive: true });
-  return paths;
 }

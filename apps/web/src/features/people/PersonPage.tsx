@@ -73,6 +73,7 @@ function PersonView({ person }: { person: PersonDetail }) {
 
   const merge = (other: Person) => {
     if (!window.confirm(mergeQuestion(person, other))) return;
+    setPicking(null);
     change.mutate(async () => {
       await api.mergePeople(person.id, [other.id]);
       return { notice: `${personLabel(other)}을(를) 합쳤습니다.` };
@@ -189,11 +190,12 @@ function PersonView({ person }: { person: PersonDetail }) {
         <PersonPicker
           title={picking === 'merge' ? `${label}에 합칠 인물` : `영상 ${selection.ids.size.toLocaleString()}개를 받을 인물`}
           exceptId={person.id}
+          mergeInto={picking === 'merge' ? person : undefined}
           onClose={() => setPicking(null)}
           onPick={(other) => {
+            if (picking === 'merge') return merge(other);
             setPicking(null);
-            if (picking === 'merge') merge(other);
-            else move(other);
+            move(other);
           }}
         />
       )}

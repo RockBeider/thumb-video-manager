@@ -13,7 +13,7 @@ const FOLDED_VIDEOS = 6;
 const MAX_VIDEOS = 500;
 
 /** 인물이 나온 영상. 화면에 가까워지면 불러오고, 그 전에는 자리만 잡아 둔다. */
-export function PersonVideos({ person }: { person: Person }) {
+export function PersonVideos({ person, showPath = false }: { person: Person; showPath?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const [open, setOpen] = useState(false);
@@ -48,6 +48,7 @@ export function PersonVideos({ person }: { person: Person }) {
             <Link to={`/?video=${video.id}`} target="_blank" title={video.path}>
               <VideoThumb video={video} />
               <span className="name">{video.fileName}</span>
+              {showPath && <span className="path">{video.path}</span>}
             </Link>
           </li>
         ))}

@@ -208,6 +208,40 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
     const [split] = await peopleOf('three.mp4');
     await browser.click({ css: 'button', text: '다른 인물과 합치기' });
     await browser.click({ css: '.picker .cards button', text: `인물 ${split!.id}` });
+    await texts('.merge-person:first-child .name', ['two.mp4']);
+    await texts('.merge-person:last-child .name', ['one.mp4', 'three.mp4']);
+    await texts('.merge-list .path', ['one.mp4', 'two.mp4', 'three.mp4'].map((name) => join(server.videosDir, name)));
+    await browser.waitFor('원본 얼굴 확대와 영상별 커버, 파일명, 경로 배치', () => browser.evaluate(() => {
+      const width = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().width;
+      const rows = [...document.querySelectorAll('.merge-list li > a')];
+      return width('.merge-person:first-child .face') > width('.merge-person:last-child .face')
+        && rows[1]!.getBoundingClientRect().bottom <= rows[2]!.getBoundingClientRect().top
+        && rows.every((row) => {
+          const box = (selector: string) => row.querySelector(selector)!.getBoundingClientRect();
+          return box('.thumb').right <= box('.name').left && box('.name').bottom <= box('.path').top;
+        });
+    }));
+    assert.deepEqual(await asked(), []);
+    await browser.click({ css: '.merge-person button', text: '다시 고르기' });
+    await browser.fill({ css: '.picker input[type=search]' }, `인물 ${split!.id}`);
+    await browser.click({ css: '.picker .cards button', text: `인물 ${split!.id}` });
+    // 확인 창을 취소하면 아무것도 바뀌지 않고 미리보기가 남는다.
+    const before = await people();
+    await browser.evaluate(() => {
+      const accept = window.confirm;
+      window.confirm = (text) => {
+        accept(text);
+        window.confirm = accept;
+        return false;
+      };
+    });
+    await browser.click({ css: '.merge-person button.primary', text: '합치기' });
+    assert.equal((await asked()).length, 1);
+    assert.deepEqual(await people(), before);
+    await browser.click({ css: '.merge-person button', text: '다시 고르기' });
+    assert.equal(await browser.evaluate(() => document.querySelector<HTMLInputElement>('.picker input[type=search]')?.value), `인물 ${split!.id}`);
+    await browser.click({ css: '.picker .cards button', text: `인물 ${split!.id}` });
+    await browser.click({ css: '.merge-person button.primary', text: '합치기' });
     await browser.find({ css: '.person .notice', text: '합쳤습니다' });
     await texts('.person .file', ['one.mp4', 'two.mp4', 'three.mp4']);
     assert.match((await asked()).join(), /되돌릴 수 없지만, 나중에 영상 단위로 다시 나눌 수 있습니다/);

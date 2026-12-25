@@ -1,5 +1,6 @@
 import { API } from '@tvm/shared';
 import type { RegisterModule } from '../../core/contracts.ts';
+import { deleteDuplicates } from './delete.ts';
 import { systemStatus, updateSettings } from './settings.ts';
 import { openVideo, trashVideos } from './videos.ts';
 
@@ -12,4 +13,5 @@ export const registerSystem: RegisterModule = (app, deps) => {
       openVideo(deps, request.params.id, action));
   }
   app.post(API.trash, (request) => trashVideos(deps, request.body));
+  app.post(API.deleteDuplicates, (request) => deleteDuplicates(deps, request.body));
 };

@@ -8,9 +8,9 @@ import {
   formatResolution,
   formatSimilarity,
   validateGroupSelection,
-  validateTrashPlan,
+  validateDeletePlan,
   type HighlightKind,
-  type ValidTrashPlan,
+  type ValidDeletePlan,
 } from './logic.ts';
 import { SyncVideoThumb } from './SyncVideoThumb.tsx';
 
@@ -21,7 +21,7 @@ interface DuplicateGroupCardProps {
   onToggleVideo: (videoId: number) => void;
   onSelectNonReps: (group: DuplicateGroup) => void;
   onClearGroup: (group: DuplicateGroup) => void;
-  onRequestTrash: (plan: ValidTrashPlan) => void;
+  onRequestDelete: (plan: ValidDeletePlan) => void;
   onIgnoreGroup: (groupId: number) => void;
   onOpenVideo: (videoId: number) => void;
   onRevealVideo: (videoId: number) => void;
@@ -50,7 +50,7 @@ function MetricRow({
   );
 }
 
-/** 묶음 안의 영상을 나란히 비교하고 남길 영상과 휴지통으로 보낼 영상을 고르는 카드. */
+/** 묶음 안의 영상을 나란히 비교하고 남길 영상과 삭제할 영상을 고르는 카드. */
 export function DuplicateGroupCard({
   group,
   selectedIds,
@@ -58,7 +58,7 @@ export function DuplicateGroupCard({
   onToggleVideo,
   onSelectNonReps,
   onClearGroup,
-  onRequestTrash,
+  onRequestDelete,
   onIgnoreGroup,
   onOpenVideo,
   onRevealVideo,
@@ -80,9 +80,9 @@ export function DuplicateGroupCard({
     rail.scrollBy({ left: direction * distance, behavior: 'smooth' });
   };
 
-  const handleTrashGroup = () => {
-    const plan = validateTrashPlan([group], selectedIds);
-    if (plan.ok) onRequestTrash(plan);
+  const handleDeleteGroup = () => {
+    const plan = validateDeletePlan([group], selectedIds);
+    if (plan.ok) onRequestDelete(plan);
   };
 
   return (
@@ -117,10 +117,10 @@ export function DuplicateGroupCard({
           <button
             type="button"
             className="dup-btn-danger"
-            disabled={busy || !selection.canTrash}
-            onClick={handleTrashGroup}
+            disabled={busy || !selection.canDelete}
+            onClick={handleDeleteGroup}
           >
-            선택 항목 휴지통으로 이동
+            선택 항목 영구 삭제
           </button>
           <button type="button" disabled={busy} onClick={() => onIgnoreGroup(group.id)}>
             중복이 아님
@@ -177,7 +177,7 @@ export function DuplicateGroupCard({
                     disabled={busy}
                     onChange={() => onToggleVideo(video.id)}
                   />
-                  <span>{isSelected ? '휴지통 이동 예정' : '남김'}</span>
+                  <span>{isSelected ? '삭제 예정' : '남김'}</span>
                 </label>
                 {member.inGroup === false && <span className="dup-pill dup-pill-outside">그룹 밖</span>}
                 {member.isRepresentative && <span className="dup-pill dup-pill-rep">대표</span>}

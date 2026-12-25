@@ -10,7 +10,7 @@ import { ENCODE, emptyRecycled, makeScenes, recycledFrom, startServer } from './
 
 const FRAME_COUNT = 30;
 
-test('폴더 등록부터 휴지통 이동까지 브라우저에서 진행한다', async (t) => {
+test('폴더 등록부터 중복 영상 삭제까지 브라우저에서 진행한다', async (t) => {
   const server = await startServer();
   server.deps.settings.update({ autoAnalyzePeople: false });
   let page: Page | undefined;
@@ -163,21 +163,35 @@ test('폴더 등록부터 휴지통 이동까지 브라우저에서 진행한다
     assert.deepEqual(found.sort(), ['exact: clip.mp4, clip.mp4', 'similar: clip.mp4, clip-small.mp4', 'similar: movie.mp4, movie-cut.mp4']);
   });
 
-  await step('고른 영상만 휴지통으로 보낸다', async () => {
+  await step('고른 영상만 휴지통을 거치지 않고 지운다', async () => {
     const cut = await videoNamed('movie-cut.mp4');
     const { groups } = await server.get<DuplicateListResult>(API.duplicates);
     const group = groups.find(({ members }) => members.some(({ video }) => video.id === cut.id))!;
     const area = `.dup-group[aria-label$="묶음 ${group.id}"]`;
 
+    assert.equal(await browser.evaluate(() => document.querySelectorAll('.dup-check input:checked').length), 0);
     await browser.click({ css: `${area} button`, text: '대표 외 모두 선택' });
-    await browser.click({ css: `${area} button`, text: '선택 항목 휴지통으로 이동' });
-    await browser.find({ css: 'dialog li', text: 'movie-cut.mp4' });
+    await browser.click({ css: `${area} button`, text: '선택 항목 영구 삭제' });
+    await browser.find({ css: 'dialog li', text: cut.path });
+    await browser.find({ css: 'dialog', text: '앱에서 복구할 수 없습니다' });
     assert.equal(await browser.evaluate(() => document.querySelectorAll('dialog li').length), 1);
-    assert.ok(existsSync(cut.path), '확인하기 전에는 파일을 옮기지 않는다');
-    await browser.click({ css: 'dialog button', text: '휴지통으로 이동' });
-    await browser.find({ css: '.dup-banner', text: '1개 영상' }, 30_000);
+    await browser.click({ css: 'dialog button', text: '취소' });
+    await browser.waitFor('닫힌 확인 창', () => browser.evaluate(() => !document.querySelector('dialog[open]')));
+    assert.ok(existsSync(cut.path), '취소하면 파일을 지우지 않는다');
+    assert.equal((await videos()).total, 7);
 
-    assert.deepEqual((await recycledFrom(server.root)).map(({ path }) => path), [cut.path]);
+    await browser.click({ css: `${area} button`, text: '선택 항목 영구 삭제' });
+    await browser.click({ css: 'dialog button', text: '영구 삭제' });
+    await browser.find({ css: '.dup-banner', text: '1개 영상' }, 30_000);
+    assert.ok(
+      await browser.evaluate(() => {
+        const { top, bottom } = document.querySelector('.dup-banner-sticky')!.getBoundingClientRect();
+        return window.scrollY > 0 && top >= 0 && bottom <= window.innerHeight;
+      }),
+      '목록 아래쪽에서 삭제해도 결과가 보인다',
+    );
+
+    assert.deepEqual(await recycledFrom(server.root), []);
     const names = (await readdir(videosDir)).sort();
     assert.deepEqual(names, ['broken.mp4', 'clip-copy.mp4', 'clip-small.mp4', 'clip.mp4', 'movie.mp4', 'other.mp4']);
     assert.equal((await videos()).total, 6);

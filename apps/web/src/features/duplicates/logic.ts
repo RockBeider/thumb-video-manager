@@ -1,9 +1,9 @@
 import type {
+  DeleteResult,
   DuplicateGroup,
   DuplicateKind,
   DuplicateMember,
   Job,
-  TrashResult,
   VideoItem,
 } from '@tvm/shared';
 import { formatDuration } from '../../components/format.ts';
@@ -37,11 +37,11 @@ export interface GroupSelectionState {
   totalCount: number;
   selectedBytes: number;
   allSelected: boolean;
-  canTrash: boolean;
+  canDelete: boolean;
   message: string | null;
 }
 
-export interface ValidTrashPlan {
+export interface ValidDeletePlan {
   ok: true;
   reason: 'ok';
   blockedGroupIds: [];
@@ -51,7 +51,7 @@ export interface ValidTrashPlan {
   message: null;
 }
 
-export interface BlockedTrashPlan {
+export interface BlockedDeletePlan {
   ok: false;
   reason: 'empty' | 'all-selected';
   blockedGroupIds: number[];
@@ -61,9 +61,9 @@ export interface BlockedTrashPlan {
   message: string;
 }
 
-export type TrashPlan = ValidTrashPlan | BlockedTrashPlan;
+export type DeletePlan = ValidDeletePlan | BlockedDeletePlan;
 
-export interface TrashedItemSummary {
+export interface DeletedItemSummary {
   id: number;
   fileName: string;
   path: string | null;
@@ -77,12 +77,14 @@ export interface FailedItemSummary {
   reason: string;
 }
 
-export interface TrashOutcome {
-  trashed: TrashedItemSummary[];
-  trashedCount: number;
-  trashedBytes: number;
+export interface DeleteOutcome {
+  deleted: DeletedItemSummary[];
+  deletedCount: number;
+  deletedBytes: number;
   failed: FailedItemSummary[];
   failedCount: number;
+  /** 대표가 지워지고 둘 이상 남은 유사 묶음이 있다. 남은 영상끼리는 비교한 적이 없을 수 있다. */
+  needsRecheck: boolean;
 }
 
 export interface GroupComparison {
@@ -179,7 +181,7 @@ export function pruneSelection(
   return next;
 }
 
-/** 단일 묶음의 선택 상태와 휴지통 이동 가능 여부를 계산한다. */
+/** 단일 묶음의 선택 상태와 삭제 가능 여부를 계산한다. */
 export function validateGroupSelection(
   group: DuplicateGroup,
   selectedIds: ReadonlySet<number>,
@@ -195,9 +197,9 @@ export function validateGroupSelection(
   }
   const remainingCount = totalCount - selectedCount;
   const allSelected = totalCount > 0 && remainingCount === 0;
-  const canTrash = selectedCount > 0 && !allSelected;
+  const canDelete = selectedCount > 0 && !allSelected;
   const message = allSelected
-    ? '묶음의 모든 영상을 휴지통으로 보낼 수 없습니다. 최소 1개 영상은 남겨 두세요.'
+    ? '묶음의 모든 영상을 삭제할 수 없습니다. 최소 1개 영상은 남겨 두세요.'
     : null;
 
   return {
@@ -206,16 +208,16 @@ export function validateGroupSelection(
     totalCount,
     selectedBytes,
     allSelected,
-    canTrash,
+    canDelete,
     message,
   };
 }
 
-/** 대상 묶음들에서 선택된 영상으로 휴지통 이동 계획을 만들고 전체 선택을 차단한다. */
-export function validateTrashPlan(
+/** 대상 묶음들에서 선택된 영상으로 삭제 계획을 만들고 전체 선택을 차단한다. */
+export function validateDeletePlan(
   groups: readonly DuplicateGroup[],
   selectedIds: ReadonlySet<number>,
-): TrashPlan {
+): DeletePlan {
   const blockedGroupIds: number[] = [];
   const videos: VideoItem[] = [];
   const ids: number[] = [];
@@ -244,7 +246,7 @@ export function validateTrashPlan(
       videos: [],
       ids: [],
       totalBytes: 0,
-      message: '휴지통으로 이동할 영상을 선택하세요.',
+      message: '삭제할 영상을 선택하세요.',
     };
   }
 
@@ -256,7 +258,7 @@ export function validateTrashPlan(
       videos,
       ids,
       totalBytes,
-      message: '묶음의 모든 영상을 휴지통으로 보낼 수 없습니다. 각 묶음마다 최소 1개 영상은 남겨 두세요.',
+      message: '묶음의 모든 영상을 삭제할 수 없습니다. 각 묶음마다 최소 1개 영상은 남겨 두세요.',
     };
   }
 
@@ -271,16 +273,18 @@ export function validateTrashPlan(
   };
 }
 
-/** TrashResult를 화면에 표시할 파일 이름, 경로, 용량, 실패 사유 요약으로 바꾼다. */
-export function buildTrashOutcome(
-  result: TrashResult,
+/** DeleteResult를 화면에 표시할 파일 이름, 경로, 용량, 실패 사유 요약으로 바꾼다. */
+export function buildDeleteOutcome(
+  result: DeleteResult,
   videoById: ReadonlyMap<number, VideoItem>,
-): TrashOutcome {
-  let trashedBytes = 0;
-  const trashed: TrashedItemSummary[] = result.trashed.map((id) => {
+  groups: readonly DuplicateGroup[],
+): DeleteOutcome {
+  const deletedIds = new Set(result.deleted);
+  let deletedBytes = 0;
+  const deleted: DeletedItemSummary[] = result.deleted.map((id) => {
     const video = videoById.get(id);
     const sizeBytes = video?.sizeBytes ?? 0;
-    trashedBytes += sizeBytes;
+    deletedBytes += sizeBytes;
     return {
       id,
       fileName: video?.fileName ?? `영상 #${id}`,
@@ -300,11 +304,17 @@ export function buildTrashOutcome(
   });
 
   return {
-    trashed,
-    trashedCount: trashed.length,
-    trashedBytes,
+    deleted,
+    deletedCount: deleted.length,
+    deletedBytes,
     failed,
     failedCount: failed.length,
+    needsRecheck: groups.some(
+      ({ kind, members }) =>
+        kind === 'similar' &&
+        members.some((member) => member.isRepresentative && deletedIds.has(member.video.id)) &&
+        members.filter((member) => !deletedIds.has(member.video.id)).length > 1,
+    ),
   };
 }
 

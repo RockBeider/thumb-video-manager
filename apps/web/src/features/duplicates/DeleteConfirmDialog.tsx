@@ -1,16 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { formatBytes } from '../../components/format.ts';
-import type { ValidTrashPlan } from './logic.ts';
+import type { ValidDeletePlan } from './logic.ts';
 
-interface TrashConfirmDialogProps {
-  plan: ValidTrashPlan | null;
+interface DeleteConfirmDialogProps {
+  plan: ValidDeletePlan | null;
   isPending: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-/** 실행 전 대상 파일 이름, 개수, 용량을 보여주고 "휴지통으로 이동"을 확인받는 대화상자. */
-export function TrashConfirmDialog({ plan, isPending, onCancel, onConfirm }: TrashConfirmDialogProps) {
+/** 실행 전 대상 파일의 전체 경로, 개수, 용량을 보여주고 영구 삭제를 확인받는 대화상자. */
+export function DeleteConfirmDialog({ plan, isPending, onCancel, onConfirm }: DeleteConfirmDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -29,8 +29,8 @@ export function TrashConfirmDialog({ plan, isPending, onCancel, onConfirm }: Tra
     <dialog
       ref={dialogRef}
       className="dup-dialog"
-      aria-labelledby="dup-trash-dialog-title"
-      aria-describedby="dup-trash-dialog-desc"
+      aria-labelledby="dup-delete-dialog-title"
+      aria-describedby="dup-delete-dialog-desc dup-delete-dialog-note"
       onCancel={(event) => {
         if (isPending) {
           event.preventDefault();
@@ -45,12 +45,14 @@ export function TrashConfirmDialog({ plan, isPending, onCancel, onConfirm }: Tra
     >
       {plan && (
         <div className="dup-dialog-body">
-          <h2 id="dup-trash-dialog-title">휴지통으로 이동 확인</h2>
-          <p id="dup-trash-dialog-desc" className="dup-dialog-summary">
+          <h2 id="dup-delete-dialog-title">영구 삭제 확인</h2>
+          <p id="dup-delete-dialog-desc" className="dup-dialog-summary">
             선택한 영상 <strong>{plan.videos.length.toLocaleString()}개</strong> (
-            <strong>{formatBytes(plan.totalBytes)}</strong>)를 휴지통으로 이동합니다.
+            <strong>{formatBytes(plan.totalBytes)}</strong>)를 디스크에서 바로 삭제합니다.
           </p>
-          <p className="dup-dialog-note">원본 파일은 영구 삭제되지 않고 휴지통으로 이동됩니다.</p>
+          <p id="dup-delete-dialog-note" className="dup-alert">
+            휴지통을 거치지 않으며 앱에서 복구할 수 없습니다.
+          </p>
           <ul className="dup-dialog-list">
             {plan.videos.map((video) => (
               <li key={video.id}>
@@ -67,7 +69,7 @@ export function TrashConfirmDialog({ plan, isPending, onCancel, onConfirm }: Tra
               취소
             </button>
             <button type="button" className="dup-btn-danger" disabled={isPending} onClick={onConfirm}>
-              {isPending ? '휴지통으로 이동 중...' : '휴지통으로 이동'}
+              {isPending ? '삭제하는 중...' : '영구 삭제'}
             </button>
           </div>
         </div>

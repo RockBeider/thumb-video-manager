@@ -40,7 +40,7 @@ async function openWorkspace(keepDir?: string) {
   deps.settings.update({ autoAnalyzePeople: false });
   // 실제 영상을 다루므로 파일을 옮기거나 여는 요청은 모두 막는다.
   app.addHook('onRequest', async ({ url }) => {
-    if (url === API.trash || /\/(open|reveal)$/.test(url)) throw new HttpError(403, '측정 중에는 쓸 수 없습니다.');
+    if (url === API.trash || url === API.deleteDuplicates || /\/(open|reveal)$/.test(url)) throw new HttpError(403, '측정 중에는 쓸 수 없습니다.');
   });
   const request = async <T>(method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object): Promise<T> => {
     const response = await app.inject({ method, url, ...(payload && { payload }) });

@@ -5,7 +5,7 @@ import { createTestApp } from '../../apps/server/src/core/testing.ts';
 
 const NONE = 999;
 
-/** [메서드, 경로, 본문, 기대 상태]. 플레이어, 탐색기, 휴지통은 실제로 동작하지 않도록 없는 영상으로 호출한다. */
+/** [메서드, 경로, 본문, 기대 상태]. 플레이어, 탐색기, 휴지통, 영구 삭제는 실제로 동작하지 않도록 없는 영상으로 호출한다. */
 const CASES: Record<keyof typeof API, [method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body: object | null, status: number][]> = {
   folders: [
     ['GET', API.folders, null, 200],
@@ -38,6 +38,7 @@ const CASES: Record<keyof typeof API, [method: 'GET' | 'POST' | 'PUT' | 'PATCH' 
   dedupe: [['POST', API.dedupe, null, 200]],
   duplicates: [['GET', API.duplicates, null, 200]],
   ignoreDuplicate: [['POST', API.ignoreDuplicate(NONE), null, 404]],
+  deleteDuplicates: [['POST', API.deleteDuplicates, { videos: [{ id: NONE, path: 'C:\\none.mp4', sizeBytes: 1, mtimeMs: 1 }] }, 409]],
   // 모델을 내려받지 않도록 영상이 없는 상태에서 호출한다.
   analyzePeople: [['POST', API.analyzePeople, {}, 200]],
   people: [['GET', API.people, null, 200]],

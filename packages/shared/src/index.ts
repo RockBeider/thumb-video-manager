@@ -277,6 +277,14 @@ export interface TrashResult {
   failed: { id: number; reason: string }[];
 }
 
+/** 영구 삭제할 영상. id 외의 값은 사용자가 확인한 파일과 지금 기록이 같은지 대조하는 데만 쓴다. */
+export type DeleteTarget = Pick<Video, 'id' | 'path' | 'sizeBytes' | 'mtimeMs'>;
+
+export interface DeleteResult {
+  deleted: number[];
+  failed: { id: number; reason: string }[];
+}
+
 export interface ApiError {
   error: string;
 }
@@ -305,6 +313,7 @@ export const API = {
   dedupe: '/api/dedupe', //                       POST -> Job
   duplicates: '/api/duplicates', //               GET {kind?, groupId?, offset?, limit?} -> DuplicateListResult
   ignoreDuplicate: (groupId: number) => `/api/duplicates/${groupId}/ignore`, // POST: 이 묶음은 중복이 아님
+  deleteDuplicates: '/api/duplicates/delete', //  POST {videos: DeleteTarget[]} -> DeleteResult. 휴지통을 거치지 않는다
 
   analyzePeople: '/api/people/analyze', //       POST {videoIds?, groupId?, force?} -> Job
   people: '/api/people', //                       GET Person[]. 많이 나온 순

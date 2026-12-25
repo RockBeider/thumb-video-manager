@@ -2,6 +2,8 @@ import {
   API,
   type ApiError,
   type CoverCandidate,
+  type DeleteResult,
+  type DeleteTarget,
   type FaceRef,
   type DuplicateKind,
   type DuplicateListResult,
@@ -17,7 +19,6 @@ import {
   type SuggestionKind,
   type SuggestionListResult,
   type SystemStatus,
-  type TrashResult,
   type VideoAssets,
   type VideoGroup,
   type VideoItem,
@@ -59,7 +60,6 @@ export const api = {
   video: (id: number) => request<VideoItem>(API.video(id)),
   openVideo: (id: number) => send<{ ok: true }>('POST', API.open(id)),
   revealVideo: (id: number) => send<{ ok: true }>('POST', API.reveal(id)),
-  trashVideos: (ids: number[]) => send<TrashResult>('POST', API.trash, { ids }),
 
   groups: () => request<Group[]>(API.groups),
   addGroup: (name: string) => send<Group>('POST', API.groups, { name }),
@@ -81,6 +81,7 @@ export const api = {
   duplicates: (query: { kind?: DuplicateKind; groupId?: GroupFilter; offset?: number; limit?: number } = {}) =>
     request<DuplicateListResult>(withQuery(API.duplicates, query)),
   ignoreDuplicate: (groupId: number) => send<{ ok: true }>('POST', API.ignoreDuplicate(groupId)),
+  deleteDuplicates: (videos: DeleteTarget[]) => send<DeleteResult>('POST', API.deleteDuplicates, { videos }),
 
   analyzePeople: (options: { videoIds?: number[]; groupId?: GroupFilter; force?: boolean } = {}) =>
     send<Job>('POST', API.analyzePeople, options),

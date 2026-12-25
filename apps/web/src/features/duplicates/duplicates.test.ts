@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { DuplicateGroup, DuplicateMember, Job, TrashResult, VideoItem } from '@tvm/shared';
+import type { DeleteResult, DuplicateGroup, DuplicateMember, Job, VideoItem } from '@tvm/shared';
 import {
   analyzeGroupComparison,
-  buildTrashOutcome,
+  buildDeleteOutcome,
   clampPage,
   clearGroupSelection,
   createInitialSelection,
@@ -20,7 +20,7 @@ import {
   summarizeDuplicates,
   toggleVideoSelection,
   validateGroupSelection,
-  validateTrashPlan,
+  validateDeletePlan,
 } from './logic.ts';
 
 function makeVideo(id: number, overrides: Partial<VideoItem> = {}): VideoItem {
@@ -115,19 +115,19 @@ test('대표 표시가 없는 비정상 묶음에서도 첫 항목을 남겨 전
   ]);
   const selected = selectNonRepresentatives(group, new Set([10, 11, 12]));
   assert.deepEqual([...selected].sort((a, b) => a - b), [11, 12]);
-  assert.equal(validateGroupSelection(group, selected).canTrash, true);
+  assert.equal(validateGroupSelection(group, selected).canDelete, true);
 });
 
 test('단일 묶음(2개·5개 이상)에서 모든 영상을 고르면 진행을 차단한다', () => {
   const pair = makeGroup(1, [makeMember(1, { isRepresentative: true }), makeMember(2)]);
-  assert.equal(validateGroupSelection(pair, new Set([2])).canTrash, true);
-  assert.equal(validateTrashPlan([pair], new Set([2])).ok, true);
+  assert.equal(validateGroupSelection(pair, new Set([2])).canDelete, true);
+  assert.equal(validateDeletePlan([pair], new Set([2])).ok, true);
 
   const pairAll = validateGroupSelection(pair, new Set([1, 2]));
   assert.equal(pairAll.allSelected, true);
-  assert.equal(pairAll.canTrash, false);
+  assert.equal(pairAll.canDelete, false);
   assert.ok(pairAll.message);
-  const pairPlan = validateTrashPlan([pair], new Set([1, 2]));
+  const pairPlan = validateDeletePlan([pair], new Set([1, 2]));
   assert.equal(pairPlan.ok, false);
   assert.equal(pairPlan.reason, 'all-selected');
   assert.deepEqual(pairPlan.blockedGroupIds, [1]);
@@ -140,9 +140,9 @@ test('단일 묶음(2개·5개 이상)에서 모든 영상을 고르면 진행�
     makeMember(14),
   ]);
   const fourSelected = new Set([11, 12, 13, 14]);
-  assert.equal(validateTrashPlan([five], fourSelected).ok, true);
+  assert.equal(validateDeletePlan([five], fourSelected).ok, true);
 
-  const fiveAll = validateTrashPlan([five], new Set([10, 11, 12, 13, 14]));
+  const fiveAll = validateDeletePlan([five], new Set([10, 11, 12, 13, 14]));
   assert.equal(fiveAll.ok, false);
   assert.equal(fiveAll.reason, 'all-selected');
   assert.deepEqual(fiveAll.blockedGroupIds, [2]);
@@ -152,11 +152,11 @@ test('다중 묶음 중 한 묶음만 전체 선택돼도 전체 정리 계획�
   const g1 = makeGroup(1, [makeMember(1, { isRepresentative: true }), makeMember(2)]);
   const g2 = makeGroup(2, [makeMember(3, { isRepresentative: true }), makeMember(4)]);
 
-  const emptyPlan = validateTrashPlan([g1, g2], new Set([999]));
+  const emptyPlan = validateDeletePlan([g1, g2], new Set([999]));
   assert.equal(emptyPlan.ok, false);
   assert.equal(emptyPlan.reason, 'empty');
 
-  const blocked = validateTrashPlan([g1, g2], new Set([2, 3, 4, 999]));
+  const blocked = validateDeletePlan([g1, g2], new Set([2, 3, 4, 999]));
   assert.equal(blocked.ok, false);
   assert.equal(blocked.reason, 'all-selected');
   assert.deepEqual(blocked.blockedGroupIds, [2]);
@@ -166,30 +166,30 @@ test('다중 묶음 중 한 묶음만 전체 선택돼도 전체 정리 계획�
   const pruned = pruneSelection([g1, g2], pageSelected);
   assert.deepEqual([...pruned].sort((a, b) => a - b), [2, 4]);
 
-  const valid = validateTrashPlan([g1, g2], new Set([2, 4, 999]));
+  const valid = validateDeletePlan([g1, g2], new Set([2, 4, 999]));
   assert.equal(valid.ok, true);
   assert.deepEqual(valid.ids, [2, 4]);
   assert.equal(valid.totalBytes, 200 * 1024 * 1024);
 });
 
-test('TrashResult의 성공과 실패를 파일 이름, 경로, 용량, 사유로 매핑한다', () => {
+test('DeleteResult의 성공과 실패를 파일 이름, 경로, 용량, 사유로 매핑한다', () => {
   const v1 = makeVideo(1, { fileName: 'dup-a.mp4', sizeBytes: 1024 });
   const v2 = makeVideo(2, { fileName: 'dup-b.mp4', path: 'C:/videos/locked/dup-b.mp4', sizeBytes: 2048 });
   const map = new Map<number, VideoItem>([
     [1, v1],
     [2, v2],
   ]);
-  const result: TrashResult = {
-    trashed: [1],
+  const result: DeleteResult = {
+    deleted: [1],
     failed: [
       { id: 2, reason: '다른 프로그램에서 사용 중입니다.' },
       { id: 99, reason: '영상을 찾을 수 없습니다.' },
     ],
   };
-  const outcome = buildTrashOutcome(result, map);
-  assert.equal(outcome.trashedCount, 1);
-  assert.equal(outcome.trashedBytes, 1024);
-  assert.equal(outcome.trashed[0]?.fileName, 'dup-a.mp4');
+  const outcome = buildDeleteOutcome(result, map, []);
+  assert.equal(outcome.deletedCount, 1);
+  assert.equal(outcome.deletedBytes, 1024);
+  assert.equal(outcome.deleted[0]?.fileName, 'dup-a.mp4');
   assert.equal(outcome.failedCount, 2);
   assert.deepEqual(outcome.failed[0], {
     id: 2,
@@ -203,6 +203,30 @@ test('TrashResult의 성공과 실패를 파일 이름, 경로, 용량, 사유�
     path: null,
     reason: '영상을 찾을 수 없습니다.',
   });
+});
+
+test('대표를 지우고 둘 이상 남은 유사 묶음만 다시 검사하도록 안내한다', () => {
+  const members = () => [makeMember(1, { isRepresentative: true }), makeMember(2), makeMember(3)];
+  const needsRecheck = (deleted: number[], kind: DuplicateGroup['kind']) =>
+    buildDeleteOutcome({ deleted, failed: [] }, new Map(), [makeGroup(1, members(), kind)]).needsRecheck;
+  assert.equal(needsRecheck([1], 'similar'), true);
+  assert.equal(needsRecheck([2], 'similar'), false);
+  assert.equal(needsRecheck([1, 2], 'similar'), false);
+  assert.equal(needsRecheck([1], 'exact'), false);
+});
+
+test('이름이 같은 영상은 경로가 달라도 각각 선택하고 해제한다', () => {
+  const groups = [
+    makeGroup(1, [
+      makeMember(1, { isRepresentative: true, video: { fileName: 'same.mp4', path: 'C:/a/same.mp4' } }),
+      makeMember(2, { video: { fileName: 'same.mp4', path: 'Y:/b/same.mp4' } }),
+    ]),
+    makeGroup(2, [makeMember(3, { isRepresentative: true }), makeMember(4)]),
+  ];
+  const selected = toggleVideoSelection(createInitialSelection(), 2);
+  assert.deepEqual(validateDeletePlan(groups, selected).videos.map((video) => video.path), ['Y:/b/same.mp4']);
+  assert.equal(validateDeletePlan(groups, toggleVideoSelection(selected, 2)).reason, 'empty');
+  assert.equal(validateDeletePlan([], selected).reason, 'empty');
 });
 
 test('비교 하이라이트는 완전 일치 시 normal, 유사 영상은 best/diff와 동점·null을 구분한다', () => {

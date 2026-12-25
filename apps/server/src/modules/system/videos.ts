@@ -6,7 +6,7 @@ import { HttpError } from '../../core/errors.ts';
 import { removeEmptyPeople } from '../../core/faces.ts';
 import { createRecycleBin, launch } from './windows.ts';
 
-function requireVideo(deps: CoreDeps, id: number) {
+export function requireVideo(deps: CoreDeps, id: number) {
   const video = deps.videos.get(id);
   if (!video || video.status === 'missing') throw new HttpError(404, '영상을 찾을 수 없습니다.');
   const ext = extname(video.path).toLowerCase();
@@ -42,7 +42,7 @@ async function cleanAsset(dir: string, name: unknown) {
   }
 }
 
-async function removeRecord({ db, paths }: CoreDeps, video: Video) {
+export async function removeRecord({ db, paths }: CoreDeps, video: Video) {
   const asset = db.prepare('SELECT cover_file, sprite_file FROM video_assets WHERE video_id = ?').get(video.id);
   const faces = db.prepare('SELECT sheet_file FROM face_scans WHERE video_id = ?').get(video.id);
   const result = db.prepare('DELETE FROM videos WHERE id = ? AND path = ? AND size_bytes = ? AND mtime_ms = ?')

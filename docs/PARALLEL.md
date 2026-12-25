@@ -5,7 +5,7 @@
 ## 확정된 방침
 
 - 이 PC에서만 접속하는 로컬 웹앱이다. 서버는 `127.0.0.1`에만 연다.
-- 원본 영상은 읽기만 한다. 예외는 사용자가 직접 고른 파일을 휴지통으로 보내는 기능(T4)뿐이다.
+- 원본 영상은 읽기만 한다. 예외는 사용자가 직접 고른 파일을 휴지통으로 보내는 기능(T4)과 중복 목록에서 사용자가 선택하고 삭제를 확정한 파일을 즉시 영구 삭제하는 기능(T8)이다.
 - 생성물은 데이터 폴더(`%LOCALAPPDATA%\thumb-video-manager`)에 둔다.
 - 재생은 PC의 기본 플레이어가 맡는다. 변환 스트리밍은 만들지 않는다.
 - Stash(AGPL-3.0)는 동작 원리만 참고한다. 코드를 가져오거나 옮겨 적지 않는다.
@@ -23,7 +23,7 @@
 | T5 영상 목록 화면 | TSK-A4VXVB | `apps/web/src/features/library` | T0 |
 | T6 중복 비교 화면 | TSK-GPC6MB | `apps/web/src/features/duplicates` | T0 |
 | T7 통합 검증 | TSK-AANQM3 | `tests/e2e` | T1~T6, T3-1 |
-| T8 네트워크 드라이브 정리 | TSK-K71JPG | 착수 시 계획서에서 확정 | T7 |
+| T8 중복 영상 선택 영구 삭제 | TSK-K71JPG | `apps/server/src/modules/system`, `apps/web/src/features/duplicates`, 동결 파일(사용자 승인) | T7 |
 | T10 그룹 | TSK-M492J2 | `apps/server/src/modules/groups`, `apps/web/src/features/groups`, 동결 파일(사용자 승인) | T7 |
 | T12 인물 | TSK-GDFH6P | `apps/server/src/modules/people`, `apps/web/src/features/people`, 동결 파일(사용자 승인) | T10 |
 

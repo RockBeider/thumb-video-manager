@@ -8,7 +8,7 @@ import { GroupSelect } from '../../components/GroupSelect.tsx';
 import { DuplicateGroupCard } from './DuplicateGroupCard.tsx';
 import './duplicates.css';
 import {
-  buildTrashOutcome,
+  buildDeleteOutcome,
   clampPage,
   clearGroupSelection,
   createInitialSelection,
@@ -19,12 +19,12 @@ import {
   selectPageNonRepresentatives,
   summarizeDuplicates,
   toggleVideoSelection,
-  validateTrashPlan,
+  validateDeletePlan,
   type DuplicateFilter,
-  type TrashOutcome,
-  type ValidTrashPlan,
+  type DeleteOutcome,
+  type ValidDeletePlan,
 } from './logic.ts';
-import { TrashConfirmDialog } from './TrashConfirmDialog.tsx';
+import { DeleteConfirmDialog } from './DeleteConfirmDialog.tsx';
 
 const PAGE_SIZE = 10;
 const SUMMARY_LIMIT = 500;
@@ -75,8 +75,8 @@ export function DuplicatesPage() {
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(() => createInitialSelection());
   const [hadGroupsInSession, setHadGroupsInSession] = useState(false);
-  const [pendingPlan, setPendingPlan] = useState<ValidTrashPlan | null>(null);
-  const [trashOutcome, setTrashOutcome] = useState<TrashOutcome | null>(null);
+  const [pendingPlan, setPendingPlan] = useState<ValidDeletePlan | null>(null);
+  const [deleteOutcome, setDeleteOutcome] = useState<DeleteOutcome | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -133,7 +133,7 @@ export function DuplicatesPage() {
   const summary = useMemo(() => summarizeDuplicates(summaryGroups, total), [summaryGroups, total]);
   const summaryLoading = total > PAGE_SIZE && summaryQuery.isPending;
 
-  const pagePlan = useMemo(() => validateTrashPlan(groups, selectedIds), [groups, selectedIds]);
+  const pagePlan = useMemo(() => validateDeletePlan(groups, selectedIds), [groups, selectedIds]);
   const hasSelection = pagePlan.ids.length > 0;
 
   const viewState = resolveViewState({
@@ -180,20 +180,20 @@ export function DuplicatesPage() {
     onError: (error: Error) => setActionError(error.message),
   });
 
-  const trashMutation = useMutation({
-    mutationFn: (plan: ValidTrashPlan) => api.trashVideos(plan.ids),
+  const deleteMutation = useMutation({
+    mutationFn: (plan: ValidDeletePlan) => api.deleteDuplicates(plan.videos.map(({ id, path, sizeBytes, mtimeMs }) => ({ id, path, sizeBytes, mtimeMs }))),
     onMutate: () => {
       setActionError(null);
       setNotice(null);
     },
     onSuccess: async (result, plan) => {
       const videoById = new Map<number, VideoItem>(plan.videos.map((video) => [video.id, video]));
-      const outcome = buildTrashOutcome(result, videoById);
-      setTrashOutcome(outcome);
+      const outcome = buildDeleteOutcome(result, videoById, groups);
+      setDeleteOutcome(outcome);
       setPendingPlan(null);
       setSelectedIds((prev) => {
         const next = new Set(prev);
-        for (const id of result.trashed) next.delete(id);
+        for (const id of result.deleted) next.delete(id);
         return next;
       });
       await Promise.all(
@@ -205,6 +205,8 @@ export function DuplicatesPage() {
     onError: (error: Error) => {
       setPendingPlan(null);
       setActionError(error.message);
+      // 서버가 거부한 요청은 화면의 목록이 오래되었을 수 있다.
+      void client.invalidateQueries({ queryKey: queryKeys.duplicates });
     },
   });
 
@@ -224,7 +226,7 @@ export function DuplicatesPage() {
   const busy =
     checking ||
     cancelDedupe.isPending ||
-    trashMutation.isPending ||
+    deleteMutation.isPending ||
     ignoreMutation.isPending;
 
   const changeFilter = (kind: DuplicateFilter, group: GroupFilter | null) => {
@@ -257,13 +259,13 @@ export function DuplicatesPage() {
     ignoreMutation.mutate(groupId);
   };
 
-  const handleRequestTrash = (plan: ValidTrashPlan) => {
+  const handleRequestDelete = (plan: ValidDeletePlan) => {
     if (busy) return;
     setActionError(null);
     setPendingPlan(plan);
   };
 
-  const handleRequestPageTrash = () => {
+  const handleRequestPageDelete = () => {
     if (busy || !pagePlan.ok) return;
     setActionError(null);
     setPendingPlan(pagePlan);
@@ -329,7 +331,7 @@ export function DuplicatesPage() {
       )}
 
       {actionError && (
-        <div className="dup-banner dup-banner-error" role="alert">
+        <div className="dup-banner dup-banner-error dup-banner-sticky" role="alert">
           <div className="dup-banner-info">{actionError}</div>
           <button type="button" onClick={() => setActionError(null)}>
             닫기
@@ -346,21 +348,24 @@ export function DuplicatesPage() {
         </div>
       )}
 
-      {trashOutcome && (
+      {deleteOutcome && (
         <div
-          className={`dup-banner${trashOutcome.failedCount > 0 ? ' dup-banner-error' : ' dup-banner-status'}`}
-          role={trashOutcome.failedCount > 0 ? 'alert' : 'status'}
+          className={`dup-banner dup-banner-sticky${deleteOutcome.failedCount > 0 ? ' dup-banner-error' : ' dup-banner-status'}`}
+          role={deleteOutcome.failedCount > 0 ? 'alert' : 'status'}
         >
           <div className="dup-banner-info">
             <strong>
-              {trashOutcome.trashedCount > 0
-                ? `${trashOutcome.trashedCount.toLocaleString()}개 영상(${formatBytes(trashOutcome.trashedBytes)})을 휴지통으로 이동했습니다.`
-                : '휴지통으로 이동된 영상이 없습니다.'}
-              {trashOutcome.failedCount > 0 && ` (${trashOutcome.failedCount.toLocaleString()}개 실패)`}
+              {deleteOutcome.deletedCount > 0
+                ? `${deleteOutcome.deletedCount.toLocaleString()}개 영상(${formatBytes(deleteOutcome.deletedBytes)})을 영구 삭제했습니다.`
+                : '삭제한 영상이 없습니다.'}
+              {deleteOutcome.failedCount > 0 && ` (${deleteOutcome.failedCount.toLocaleString()}개 실패)`}
             </strong>
-            {trashOutcome.failedCount > 0 && (
+            {deleteOutcome.needsRecheck && (
+              <span>대표 영상을 삭제한 유사 묶음이 있습니다. 남은 영상끼리 정확히 비교하려면 중복 검사를 다시 실행하세요.</span>
+            )}
+            {deleteOutcome.failedCount > 0 && (
               <ul className="dup-failed-list">
-                {trashOutcome.failed.map((item) => (
+                {deleteOutcome.failed.map((item) => (
                   <li key={`${item.id}-${item.reason}`}>
                     <strong>{item.fileName}</strong>: {item.reason}
                     {item.path && <span> ({item.path})</span>}
@@ -369,7 +374,7 @@ export function DuplicatesPage() {
               </ul>
             )}
           </div>
-          <button type="button" onClick={() => setTrashOutcome(null)}>
+          <button type="button" onClick={() => setDeleteOutcome(null)}>
             닫기
           </button>
         </div>
@@ -477,7 +482,7 @@ export function DuplicatesPage() {
                 </span>
               ) : (
                 <span className="dup-muted">
-                  휴지통으로 이동할 영상을 직접 고르거나 대표 외 모두 선택 버튼을 누르세요.
+                  삭제할 영상을 직접 고르거나 대표 외 모두 선택 버튼을 누르세요.
                 </span>
               )}
             </div>
@@ -500,11 +505,11 @@ export function DuplicatesPage() {
                 type="button"
                 className="dup-btn-danger"
                 disabled={busy || !pagePlan.ok}
-                onClick={handleRequestPageTrash}
+                onClick={handleRequestPageDelete}
               >
                 {hasSelection
-                  ? `선택한 ${pagePlan.ids.length.toLocaleString()}개 휴지통으로 이동`
-                  : '휴지통으로 이동'}
+                  ? `선택한 ${pagePlan.ids.length.toLocaleString()}개 영구 삭제`
+                  : '영구 삭제'}
               </button>
             </div>
           </div>
@@ -525,7 +530,7 @@ export function DuplicatesPage() {
                 onToggleVideo={handleToggleVideo}
                 onSelectNonReps={handleSelectNonReps}
                 onClearGroup={handleClearGroup}
-                onRequestTrash={handleRequestTrash}
+                onRequestDelete={handleRequestDelete}
                 onIgnoreGroup={handleIgnoreGroup}
                 onOpenVideo={(id) => openMutation.mutate(id)}
                 onRevealVideo={(id) => revealMutation.mutate(id)}
@@ -558,14 +563,14 @@ export function DuplicatesPage() {
         </>
       )}
 
-      <TrashConfirmDialog
+      <DeleteConfirmDialog
         plan={pendingPlan}
-        isPending={trashMutation.isPending}
+        isPending={deleteMutation.isPending}
         onCancel={() => {
-          if (!trashMutation.isPending) setPendingPlan(null);
+          if (!deleteMutation.isPending) setPendingPlan(null);
         }}
         onConfirm={() => {
-          if (pendingPlan && !trashMutation.isPending) trashMutation.mutate(pendingPlan);
+          if (pendingPlan && !deleteMutation.isPending) deleteMutation.mutate(pendingPlan);
         }}
       />
     </div>

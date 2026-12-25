@@ -103,6 +103,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 목록 아래쪽에서 삭제해도 결과와 실패 사유가 보이게 한다. */
+.duplicates .dup-banner-sticky {
+  position: sticky;
+  top: 50px;
+  z-index: 5;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
 .duplicates .dup-banner progress {
   flex: 1;
   min-width: 140px;
@@ -508,11 +517,6 @@
 .dup-dialog-summary {
   font-size: 15px;
   font-variant-numeric: tabular-nums;
-}
-
-.dup-dialog-note {
-  font-size: 13px;
-  color: var(--muted);
 }
 
 .dup-dialog-list {

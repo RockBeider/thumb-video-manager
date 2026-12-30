@@ -21,7 +21,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
-    "agent-context-memory": "^0.8.0",
+    "agent-context-memory": "^0.9.1",
     "typescript": "^7.1.2"
   }
 }

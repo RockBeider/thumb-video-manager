@@ -3,10 +3,13 @@ import sharp from 'sharp';
 import { FACE_SHEET } from '@tvm/shared';
 import type { CoreDeps, DetectedFace, FaceEngine, Frame } from '../../core/contracts.ts';
 import { alignFace, FACE_SIZE, type Point } from './align.ts';
+import { cropFace } from './crop.ts';
 import { DETECTOR, loadModel, MASK_CLASSIFIER, readModel, RECOGNIZER } from './models.ts';
 
 const INPUT = 640;
 const MASK_INPUT = 224;
+/** 마스크 판별 기준값은 이 크기로 줄인 얼굴로 시험했다. 저장 크기와 관계없이 유지한다. */
+const MASK_TILE = 96;
 const STRIDES = [8, 16, 32] as const;
 /** 묶기에 쓸 얼굴의 조건. 흐리거나 작거나 옆으로 돌아간 얼굴은 다른 사람과 잘 섞인다. */
 const MIN_SCORE = 0.8;
@@ -96,20 +99,9 @@ async function detectorInput(frame: Frame): Promise<{ input: Float32Array; scale
   return { input, scale };
 }
 
-/** 얼굴 둘레를 조금 남기고 정사각형으로 자른다. */
-async function cropTile(frame: Frame, face: Candidate): Promise<Buffer> {
-  const side = Math.max(face.width, face.height) * 1.25;
-  const left = Math.min(frame.width - 1, Math.max(0, Math.round(face.x + face.width / 2 - side / 2)));
-  const top = Math.min(frame.height - 1, Math.max(0, Math.round(face.y + face.height / 2 - side / 2)));
-  const width = Math.min(frame.width - left, Math.max(1, Math.round(side)));
-  const height = Math.min(frame.height - top, Math.max(1, Math.round(side)));
-  return sharp(frame.data, raw(frame)).extract({ left, top, width, height }).resize(FACE_SHEET.tileSize, FACE_SHEET.tileSize, { fit: 'cover' }).raw().toBuffer();
-}
-
 /** 색 순서 RGB, 픽셀마다 채널을 이어 놓은 -1~1 값 */
 async function maskInput(tile: Buffer): Promise<Float32Array> {
-  const { tileSize } = FACE_SHEET;
-  const pixels = await sharp(tile, { raw: { width: tileSize, height: tileSize, channels: 3 } }).resize(MASK_INPUT, MASK_INPUT).raw().toBuffer();
+  const pixels = await sharp(tile, { raw: { width: MASK_TILE, height: MASK_TILE, channels: 3 } }).resize(MASK_INPUT, MASK_INPUT).raw().toBuffer();
   return Float32Array.from(pixels, (value) => value / 127.5 - 1);
 }
 
@@ -157,14 +149,13 @@ export function createFaceEngine({ paths }: Pick<CoreDeps, 'paths'>, bundledMode
       const result: DetectedFace[] = [];
       for (const face of faces) {
         const output = await infer(models.recognizer, alignFace(frame, face.landmarks), [1, 3, FACE_SIZE, FACE_SIZE]);
-        const tile = await cropTile(frame, face);
-        const mask = await infer(models.maskClassifier, await maskInput(tile), [1, MASK_INPUT, MASK_INPUT, 3]);
+        const mask = await infer(models.maskClassifier, await maskInput(await cropFace(frame, face, MASK_TILE)), [1, MASK_INPUT, MASK_INPUT, 3]);
         result.push({
           box: { x: face.x / frame.width, y: face.y / frame.height, width: face.width / frame.width, height: face.height / frame.height },
           score: face.score,
           mask: mask[models.maskClassifier.outputNames[0]!]!.data[0]!,
           embedding: normalize(output[models.recognizer.outputNames[0]!]!.data),
-          tile,
+          tile: await cropFace(frame, face, FACE_SHEET.tileSize),
         });
       }
       return result;

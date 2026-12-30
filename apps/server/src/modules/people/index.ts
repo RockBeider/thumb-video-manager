@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { API, type PersonTag, type SuggestionKind } from '@tvm/shared';
+import sharp from 'sharp';
+import { API, FACE_SHEET, type PersonTag, type SuggestionKind } from '@tvm/shared';
 import type { AppDeps, PeopleAnalyzer, PeopleAnalyzeOptions, RegisterModule } from '../../core/contracts.ts';
 import { HttpError } from '../../core/errors.ts';
 import { groupIdSchema } from '../../core/groups.ts';
@@ -51,6 +52,15 @@ const idParams = { type: 'object', properties: { id: { type: 'integer' } }, requ
 const videoIdList = { type: 'array', items: { type: 'integer' } } as const;
 const someIds = { ...videoIdList, minItems: 1 } as const;
 type IdParams = { Params: { id: number } };
+
+/** 시트에서 한 칸만 잘라 준다. 없는 칸이면 null */
+async function cutTile(sheet: Buffer, tile: number, size: number): Promise<Buffer | null> {
+  const [left, top] = [(tile % FACE_SHEET.cols) * size, Math.floor(tile / FACE_SHEET.cols) * size];
+  const image = sharp(sheet);
+  const { width, height } = await image.metadata();
+  if (left + size > width || top + size > height) return null;
+  return image.extract({ left, top, width: size, height: size }).jpeg({ quality: 90 }).toBuffer();
+}
 
 export const registerPeople: RegisterModule = (app, deps) => {
   const { db, paths } = deps;
@@ -157,9 +167,13 @@ export const registerPeople: RegisterModule = (app, deps) => {
     },
   );
 
-  app.get<IdParams>('/api/videos/:id/faces', { schema: { params: idParams } }, async (request, reply) => {
-    const scan = db.prepare('SELECT sheet_file FROM face_scans WHERE video_id = ?').get(request.params.id);
-    const image = scan?.sheet_file ? await readFile(join(paths.facesDir, scan.sheet_file as string)).catch(() => null) : null;
+  app.get<IdParams & { Querystring: { tile?: number } }>('/api/videos/:id/faces', {
+    schema: { params: idParams, querystring: { type: 'object', properties: { tile: { type: 'integer', minimum: 0 } } } },
+  }, async (request, reply) => {
+    const scan = db.prepare('SELECT sheet_file, tile_size FROM face_scans WHERE video_id = ?').get(request.params.id);
+    const sheet = scan?.sheet_file ? await readFile(join(paths.facesDir, scan.sheet_file as string)).catch(() => null) : null;
+    const { tile } = request.query;
+    const image = sheet && tile !== undefined ? await cutTile(sheet, tile, scan!.tile_size as number) : sheet;
     if (!image) throw new HttpError(404, '얼굴 이미지가 없습니다.');
     // 얼굴 데이터를 지운 뒤에도 브라우저에 남지 않도록 캐시에 저장하지 않는다.
     return reply.type('image/jpeg').header('Cache-Control', 'no-store').send(image);

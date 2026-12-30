@@ -175,6 +175,10 @@ const MIGRATIONS = [
   );
   CREATE INDEX video_people_person ON video_people(person_id, video_id);
   `,
+  `
+  -- 얼굴 시트에서 한 칸의 한 변(px). 저장 크기를 바꾸기 전에 만든 시트는 96이다.
+  ALTER TABLE face_scans ADD COLUMN tile_size INTEGER NOT NULL DEFAULT 96;
+  `,
 ];
 
 /** 얼굴 테이블이 생긴 스키마 버전 */

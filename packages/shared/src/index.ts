@@ -146,8 +146,8 @@ export interface DuplicateListResult {
 }
 
 // ---------- 인물 ----------
-/** 얼굴 시트: 한 영상의 얼굴을 정사각형 칸에 차례로 모은 이미지 */
-export const FACE_SHEET = { cols: 20, tileSize: 96 } as const;
+/** 얼굴 시트: 한 영상의 얼굴을 정사각형 칸에 차례로 모은 이미지. tileSize는 새로 만드는 시트의 값이다. */
+export const FACE_SHEET = { cols: 20, tileSize: 192 } as const;
 
 export interface FaceRef {
   id: number;
@@ -155,6 +155,8 @@ export interface FaceRef {
   timeSec: number;
   /** 얼굴 시트에서 몇 번째 칸인지. 0부터 센다. */
   tile: number;
+  /** 이 시트에서 한 칸의 한 변(px). 예전에 만든 시트는 FACE_SHEET.tileSize와 다르다. */
+  tileSize: number;
   /** 얼굴 시트 URL의 캐시 무효화 값 */
   sheetVersion: number;
 }
@@ -351,7 +353,7 @@ export const API = {
   peopleData: '/api/people/data', //              DELETE 모든 얼굴 데이터. 제외 목록은 남는다. 얼굴이 든 이전 DB 백업도 지운다
   videoPeople: (id: number) => `/api/videos/${id}/people`, // GET VideoPeople / POST PersonTag -> Person
   videoPerson: (id: number, personId: number) => `/api/videos/${id}/people/${personId}`, // DELETE 직접 지정 해제
-  faceSheet: (id: number) => `/api/videos/${id}/faces`, //    GET 이미지
+  faceSheet: (id: number) => `/api/videos/${id}/faces`, //    GET {tile?} -> 이미지. tile을 주면 그 칸만
 
   settings: '/api/settings', //                   GET Settings / PATCH Partial<Settings> -> Settings
   status: '/api/status', //                       GET SystemStatus

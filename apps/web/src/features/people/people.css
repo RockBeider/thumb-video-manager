@@ -24,6 +24,10 @@
 .people .cards li { content-visibility: auto; contain-intrinsic-size: auto 176px; }
 .people .cards :is(a, button) { display: grid; justify-items: center; align-content: start; gap: 4px; width: 100%; height: 100%; min-height: 176px; padding: 12px 8px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; text-decoration: none; }
 .people .cards :is(a, button):hover { border-color: var(--accent); }
+/* 인물 목록. 고르는 창보다 얼굴을 크게 보여준다. 얼굴 크기는 index.tsx의 FACE_SIZE와 같다. */
+.people .cards.large { grid-template-columns: repeat(auto-fill, minmax(min(184px, 100%), 1fr)); }
+.people .cards.large li { contain-intrinsic-size: auto 240px; }
+.people .cards.large a { min-height: 240px; }
 .people .cards strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .people .cards .unnamed { color: var(--muted); font-weight: 400; }
 
@@ -31,9 +35,19 @@
 .people .edit-bar { position: sticky; top: 50px; z-index: 5; min-height: 52px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .people .edit-bar:has(strong) { border-color: var(--accent); }
 .people .end { margin-left: auto; }
-.people section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; content-visibility: auto; contain-intrinsic-size: auto 220px; }
-.people section.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.people section label { flex: 1; min-width: 0; }
+/* 넓은 창에서는 영상을 더 많이 보여준다. */
+.people.person { max-width: none; }
+/* 펼친 얼굴 앞에 빈칸이 생기지 않게 뒤쪽 카드를 당겨 채운다. */
+.people .video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); grid-auto-flow: row dense; gap: 14px; }
+.people .video-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; content-visibility: auto; contain-intrinsic-size: auto 230px; }
+.people .video-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.people .video-card > a { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; color: var(--text); text-decoration: none; }
+.people .video-card > a:hover { color: var(--accent); }
+.people .video-card .file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.people .video-card .row button { padding: 2px 8px; font-size: 13px; }
+.people .video-check { position: absolute; top: 8px; left: 8px; padding: 10px; }
+.people .video-check input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.people .video-faces { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
 .people .file { min-width: 0; overflow-wrap: anywhere; }
 .people .faces { display: flex; flex-wrap: wrap; gap: 6px; }
 .people .face-button { display: grid; justify-items: center; padding: 3px; font-size: 12px; font-variant-numeric: tabular-nums; }

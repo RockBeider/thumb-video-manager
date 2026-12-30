@@ -3,7 +3,7 @@ import { readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { API, type Job, type Person, type PersonDetail, type SystemStatus, type VideoListResult, type VideoPeople } from '@tvm/shared';
+import { API, FACE_SHEET, type Job, type Person, type PersonDetail, type SystemStatus, type VideoListResult, type VideoPeople } from '@tvm/shared';
 import { launchBrowser, type Page } from './browser.ts';
 import { fakeFaces, makePeopleVideo } from './fake-faces.ts';
 import { startServer } from './fixtures.ts';
@@ -93,6 +93,10 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
     await browser.click({ css: '.topbar a', text: '인물' });
     await browser.find({ css: '.cards li:first-child', text: '영상 3개' });
     await browser.find({ css: '.filters [role=status]', text: '3명' });
+    await browser.waitFor('160px로 보이는 선명한 얼굴 한 칸', () => browser.evaluate((stored: number) => {
+      const image = document.querySelector<HTMLImageElement>('.cards li:first-child .face img');
+      return image?.naturalWidth === stored && image.getBoundingClientRect().width === 160;
+    }, FACE_SHEET.tileSize));
     assert.equal(await browser.evaluate(() => document.querySelectorAll('.cards .badge').length), 0);
     await browser.click({ css: '.filters label', text: '마스크 인물 2명 보기' });
     await browser.find({ css: '.filters [role=status]', text: '5명' });
@@ -187,14 +191,22 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
   await step('영상을 골라 새 인물로 나누고 다른 인물로 옮긴다', async () => {
     await browser.click({ css: '.people a', text: '인물 목록으로' });
     await browser.click({ css: '.cards a', text: '빨강' });
-    await browser.click({ css: '.person section label', text: 'three.mp4' });
+    await browser.waitFor('얼굴은 접히고 영상 커버만 나란히 보인다', () => browser.evaluate(() => {
+      const cards = [...document.querySelectorAll('.person .video-card')];
+      const [first, second] = cards.map((card) => card.getBoundingClientRect());
+      return cards.length === 3 && first!.top === second!.top && first!.right < second!.left
+        && cards.every((card) => card.querySelector<HTMLImageElement>('.thumb img')?.naturalWidth)
+        && !document.querySelector('.video-faces');
+    }));
+    assert.deepEqual(await browser.evaluate(() => [...document.querySelectorAll('.person .file')].map((el) => el.textContent)), ['one.mp4', 'three.mp4', 'two.mp4']);
+    await browser.click({ css: '.person [aria-label="three.mp4 고르기"]' });
     await browser.click({ css: '.edit-bar button', text: '새 인물로 나누기' });
     await browser.find({ css: '.person .notice', text: '영상 1개를 새 인물' });
     await texts('.person .file', ['one.mp4', 'two.mp4']);
     const [split] = await peopleOf('three.mp4');
     assert.ok(split!.id !== red.id && split!.confirmed);
 
-    await browser.click({ css: '.person section label', text: 'one.mp4' });
+    await browser.click({ css: '.person [aria-label="one.mp4 고르기"]' });
     await browser.click({ css: '.edit-bar button', text: '다른 인물로 옮기기' });
     await browser.fill({ css: '.picker input' }, String(split!.id));
     await browser.click({ css: '.picker .cards button', text: `인물 ${split!.id}` });
@@ -249,14 +261,26 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
   });
 
   await step('얼굴을 빼고 되돌리고, 대표 얼굴을 바꾼다', async () => {
-    const section = '.person section[aria-label="one.mp4"]';
+    const section = '.person .video-faces[aria-label="one.mp4 얼굴"]';
+    const toggle = '.video-card button[aria-label^="one.mp4 얼굴"]';
+    await browser.click({ css: toggle, text: '얼굴 100개' });
+    // 펼친 얼굴은 카드 아래에 한 줄 전체로 나오고, 뒤쪽 카드가 앞의 빈칸을 채운다.
+    assert.deepEqual(await browser.evaluate((css: string) => {
+      const panel = document.querySelector(css)!.getBoundingClientRect();
+      const cards = [...document.querySelectorAll('.video-card')].map((card) => card.getBoundingClientRect());
+      const grid = document.querySelector('.video-grid')!.getBoundingClientRect();
+      return [panel.width === grid.width, cards.every((card) => card.top === cards[0]!.top && card.bottom <= panel.top)];
+    }, section), [true, true]);
     await browser.click({ css: `${section} .face-button:nth-child(2)` });
     await browser.click({ css: `${section} .face-button:nth-child(3)` });
+    await browser.click({ css: `${section} button`, text: '접기' });
+    await browser.find({ css: toggle, text: '얼굴 100개 · 2개 선택' });
     await browser.click({ css: '.edit-bar button', text: '얼굴 빼기' });
     await browser.find({ css: '.person .notice', text: '얼굴 2개를 뺐습니다.' });
-    await browser.find({ css: `${section} button`, text: '얼굴 98개 모두 보기' });
+    await browser.find({ css: toggle, text: '얼굴 98개' });
     await browser.click({ css: '.person .notice button', text: '되돌리기' });
-    await browser.find({ css: `${section} button`, text: '얼굴 100개 모두 보기' });
+    await browser.find({ css: toggle, text: '얼굴 100개' });
+    await browser.click({ css: toggle });
 
     await browser.click({ css: `${section} .face-button:nth-child(4)` });
     await browser.click({ css: '.edit-bar button', text: '대표 얼굴로 지정' });
@@ -269,7 +293,7 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
     const [green] = (await peopleOf('two.mp4')).filter(({ name }) => name === null);
     await browser.click({ css: '.person > a', text: '인물 목록으로' });
     await browser.click({ css: '.cards a', text: `인물 ${green!.id}` });
-    await browser.click({ css: 'button', text: `얼굴 ${green!.faceCount}개 모두 보기` });
+    await browser.click({ css: '.video-card button', text: `얼굴 ${green!.faceCount}개` });
     await browser.evaluate(() => { for (const button of document.querySelectorAll<HTMLElement>('.face-button')) button.click(); });
     await browser.find({ css: '.edit-bar strong', text: `얼굴 ${green!.faceCount}개 선택` });
     await browser.click({ css: '.edit-bar button', text: '얼굴 빼기' });
@@ -409,7 +433,9 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
     await texts('.video-people a', ['빨강', '해설자']);
     assert.equal(await browser.evaluate(() => document.querySelectorAll('.times button').length), 0);
     await browser.click({ css: '.video-people a', text: '해설자' });
-    await browser.find({ css: '.person section', text: 'nobody.mp4' });
+    await browser.find({ css: '.person .video-card', text: 'nobody.mp4' });
+    await browser.find({ css: '.person .video-card', text: '직접 지정' });
+    assert.equal(await browser.evaluate(() => document.querySelectorAll('.video-card input, .video-card button').length), 0, '얼굴이 없으면 고르거나 펼칠 것이 없다');
     await browser.click({ css: '.person a', text: '영상 보기' });
     await texts('.card-name', ['nobody.mp4']);
     await browser.click({ css: '.card', text: 'nobody.mp4' });

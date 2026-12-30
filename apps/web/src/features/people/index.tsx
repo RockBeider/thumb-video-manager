@@ -12,6 +12,8 @@ import { ErrorMessage, MaskedBadge } from './parts.tsx';
 
 const FILTERS: [NameFilter, string][] = [['all', '전체'], ['named', '이름 있음'], ['unnamed', '이름 없음']];
 const SORTS: [PeopleSort, string][] = [['videoCount', '영상 수'], ['faceCount', '인식된 얼굴 수'], ['name', '이름 (가나다·ABC)']];
+/** 목록에서 보여줄 얼굴 크기(px) */
+const FACE_SIZE = 160;
 const NO_FACES_JOB = summarizeFacesJob([]);
 
 /** 주소는 한 박자 늦게 바뀐다. 입력란에 바로 연결하면 한글 조합이 끊기므로 입력값을 따로 둔다. */
@@ -125,11 +127,11 @@ export function PeoplePage() {
             <span className="count" role="status">{shown.length.toLocaleString()}명</span>
           </div>
           {shown.length === 0 && <p className="empty hint">{search.trim() ? '검색 결과가 없습니다.' : name === 'named' ? '이름을 지은 인물이 없습니다.' : '조건에 맞는 인물이 없습니다.'}</p>}
-          <ul className="cards">
+          <ul className="cards large">
             {shown.map((person) => (
               <li key={person.id}>
                 <Link to={{ pathname: `/people/${person.id}`, search: params.toString() }}>
-                  {person.cover && <FaceTile face={person.cover} />}
+                  {person.cover && <FaceTile face={person.cover} size={FACE_SIZE} single />}
                   <strong className={person.name === null ? 'unnamed' : undefined} title={personLabel(person)}>{personLabel(person)}</strong>
                   <span className="count">영상 {person.videoCount.toLocaleString()}개</span>
                   {sort === 'faceCount' && <span className="count">얼굴 {person.faceCount.toLocaleString()}개</span>}

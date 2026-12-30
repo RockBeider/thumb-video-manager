@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Job, Person, PersonTrack } from '@tvm/shared';
+import type { Job, Person, PersonTrack, VideoItem } from '@tvm/shared';
 import { mergeJobSnapshot } from '../../components/jobs.ts';
 import { filterChoices, personLabel } from '../../components/person.ts';
-import { byVideo, emptiedTracks, mergeOrder, mergeQuestion, spread, summarizeFacesJob, visiblePeople } from './logic.ts';
+import { emptiedTracks, mergeOrder, mergeQuestion, personVideos, summarizeFacesJob, visiblePeople } from './logic.ts';
 
 const person = (id: number, patch: Partial<Person> = {}): Person => ({ id, name: null, confirmed: false, masked: false, videoCount: 1, faceCount: 10, cover: null, ...patch });
 const ids = (people: readonly Person[]) => people.map(({ id }) => id);
@@ -64,12 +64,15 @@ test('합칠 때 이름이 있는 쪽, 많이 나온 쪽을 남기고 사라지�
   assert.doesNotMatch(mergeQuestion(named, plain), /이름은/);
 });
 
-test('얼굴을 고르게 뽑고, 등장을 영상별로 모으고, 비게 되는 등장을 찾는다', () => {
-  assert.deepEqual(spread([1, 2, 3], 5), [1, 2, 3]);
-  assert.deepEqual(spread(Array.from({ length: 100 }, (_, i) => i), 4), [12, 37, 62, 87]);
-  const track = (id: number, video: number, faces: number[]) => ({ id, video: { id: video }, faces: faces.map((face) => ({ id: face })) }) as PersonTrack;
-  const tracks = [track(1, 7, [1, 2]), track(2, 8, [3]), track(3, 7, [4])];
-  assert.deepEqual(byVideo(tracks).map(({ video, tracks: list }) => [video.id, list.map(({ id }) => id)]), [[7, [1, 3]], [8, [2]]]);
+test('자동으로 찾은 영상과 직접 지정한 영상을 한 번씩 파일명순으로 모으고, 비게 되는 등장을 찾는다', () => {
+  const video = (id: number, fileName: string) => ({ id, fileName }) as VideoItem;
+  const [ten, two, manual] = [video(7, '영상 10.mp4'), video(8, '영상 2.mp4'), video(9, '가.mp4')];
+  const track = (id: number, item: VideoItem, faces: number[]) => ({ id, video: item, faces: faces.map((face) => ({ id: face })) }) as PersonTrack;
+  const tracks = [track(1, ten, [1, 2]), track(2, two, [3]), track(3, ten, [4])];
+  assert.deepEqual(
+    personVideos({ tracks, manualVideos: [two, manual] }).map((item) => [item.video.id, item.tracks.map(({ id }) => id), item.manual]),
+    [[9, [], true], [8, [2], true], [7, [1, 3], false]],
+  );
   assert.deepEqual(emptiedTracks(tracks, new Set([1, 3])).map(({ id }) => id), [2]);
 });
 

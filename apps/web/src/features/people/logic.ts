@@ -1,4 +1,4 @@
-import type { Job, Person, PersonTrack, VideoItem } from '@tvm/shared';
+import type { Job, Person, PersonDetail, PersonTrack, VideoItem } from '@tvm/shared';
 import { isMaskedSingle, personLabel } from '../../components/person.ts';
 
 /** 합치기 제안을 한 번에 보여주는 쌍의 수 */
@@ -34,20 +34,23 @@ export function visiblePeople(people: readonly Person[], name: NameFilter, withM
   return [...shown.filter((person) => !isMaskedSingle(person)), ...(withMasked ? shown.filter(isMaskedSingle) : [])];
 }
 
-/** 순서를 지키면서 전체에서 고르게 count개를 뽑는다. */
-export function spread<T>(items: readonly T[], count: number): T[] {
-  if (items.length <= count) return [...items];
-  return Array.from({ length: count }, (_, i) => items[Math.floor(((i + 0.5) * items.length) / count)]!);
-}
-
 export interface PersonVideo {
   video: VideoItem;
+  /** 직접 지정만 했으면 비어 있다. */
   tracks: PersonTrack[];
+  /** 사용자가 이 인물로 직접 지정한 영상 */
+  manual: boolean;
 }
 
-/** 한 영상의 등장 여러 개를 하나로 모은다. */
-export function byVideo(tracks: readonly PersonTrack[]): PersonVideo[] {
-  return [...Map.groupBy(tracks, ({ video }) => video.id).values()].map((list) => ({ video: list[0]!.video, tracks: list }));
+/** 자동으로 찾은 영상과 직접 지정한 영상을 한 번씩만 모아 파일명순으로 늘어놓는다. */
+export function personVideos({ tracks, manualVideos }: Pick<PersonDetail, 'tracks' | 'manualVideos'>): PersonVideo[] {
+  const found = new Map(manualVideos.map((video): [number, PersonVideo] => [video.id, { video, tracks: [], manual: true }]));
+  for (const track of tracks) {
+    const item = found.get(track.video.id);
+    if (item) item.tracks.push(track);
+    else found.set(track.video.id, { video: track.video, tracks: [track], manual: false });
+  }
+  return [...found.values()].sort((a, b) => names.compare(a.video.fileName, b.video.fileName) || a.video.id - b.video.id);
 }
 
 /** 고른 얼굴을 빼면 얼굴이 하나도 남지 않는 등장. 서버가 등장을 지우므로 되돌릴 수 없다. */

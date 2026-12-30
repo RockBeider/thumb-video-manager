@@ -31,12 +31,12 @@ const clock = (sec: number) => [Math.floor(sec / 3600), Math.floor(sec / 60) % 6
 
 const tracks = db
   .prepare(
-    `SELECT t.id, t.person_id AS person, t.video_id AS video, t.centroid, t.masked, v.file_name AS name, s.sheet_file AS sheet
+    `SELECT t.id, t.person_id AS person, t.video_id AS video, t.centroid, t.masked, v.file_name AS name, s.sheet_file AS sheet, s.tile_size AS tileSize
      FROM face_tracks t JOIN videos v ON v.id = t.video_id JOIN face_scans s ON s.video_id = t.video_id
      WHERE t.person_id IS NOT NULL ORDER BY v.path, t.id`,
   )
   .all()
-  .map((row) => ({ ...(row as { id: number; person: number; video: number; name: string; sheet: string; masked: number }), centroid: project(fromBlob(row.centroid), row.masked === 1) }));
+  .map((row) => ({ ...(row as { id: number; person: number; video: number; name: string; sheet: string; tileSize: number; masked: number }), centroid: project(fromBlob(row.centroid), row.masked === 1) }));
 const facesOf = db.prepare('SELECT tile, time_sec AS time FROM faces WHERE track_id = ? AND excluded = 0 ORDER BY time_sec');
 
 /** 등장마다 시간순으로 고르게 고른 얼굴을 한 줄로 이어 붙인다. */
@@ -44,7 +44,8 @@ async function strip(track: (typeof tracks)[number]) {
   const all = facesOf.all(track.id) as { tile: number; time: number }[];
   const count = Math.min(FACES_PER_TRACK, all.length);
   const picked = Array.from({ length: count }, (_, i) => all[Math.floor(((i + 0.5) * all.length) / count)]!);
-  const { cols, tileSize } = FACE_SHEET;
+  const { cols } = FACE_SHEET;
+  const { tileSize } = track;
   const sheet = readFileSync(join(dataDir, 'faces', track.sheet));
   const composite = await Promise.all(
     picked.map(async ({ tile }, i) => ({

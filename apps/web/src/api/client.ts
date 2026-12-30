@@ -116,5 +116,7 @@ export const coverUrl = (video: VideoItem): string | null =>
 
 export const faceSheetUrl = ({ videoId, sheetVersion }: FaceRef): string => `${API.faceSheet(videoId)}?v=${sheetVersion}`;
 
+export const faceTileUrl = (face: FaceRef): string => `${faceSheetUrl(face)}&tile=${face.tile}`;
+
 export const spriteUrl = (video: VideoItem): string | null =>
   video.assets?.sprite ? `${API.sprite(video.id)}?v=${video.assets.version}` : null;

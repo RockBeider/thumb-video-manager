@@ -10,12 +10,12 @@ import { dot, fromBlob, toBlob } from './vector.ts';
 export type FoundFace = DetectedFace & { timeSec: number };
 
 /** 얼굴을 왼쪽 위부터 차례로 모은 이미지 */
-async function encodeSheet(faces: readonly FoundFace[]): Promise<Buffer> {
+async function encodeSheet(tiles: readonly Buffer[]): Promise<Buffer> {
   const { cols, tileSize } = FACE_SHEET;
-  const width = Math.min(cols, faces.length) * tileSize;
-  const height = Math.ceil(faces.length / cols) * tileSize;
+  const width = Math.min(cols, tiles.length) * tileSize;
+  const height = Math.ceil(tiles.length / cols) * tileSize;
   const canvas = Buffer.alloc(width * height * 3);
-  for (const [i, { tile }] of faces.entries()) {
+  for (const [i, tile] of tiles.entries()) {
     const left = (i % cols) * tileSize * 3;
     const top = Math.floor(i / cols) * tileSize;
     for (let y = 0; y < tileSize; y++) tile.copy(canvas, (top + y) * width * 3 + left, y * tileSize * 3, (y + 1) * tileSize * 3);
@@ -54,7 +54,7 @@ export function createFaceStore({ db, paths }: Pick<CoreDeps, 'db' | 'paths'>) {
   return {
     /** tracks는 등장마다 faces의 번호 목록. 분석하는 동안 영상이 바뀌었거나 제외되었으면 저장하지 않고 false를 준다. */
     async save(video: Video, algo: string, faces: readonly FoundFace[], tracks: readonly number[][], space: FaceSpace): Promise<boolean> {
-      const sheet = faces.length ? await saveImage(paths.facesDir, video.id, await encodeSheet(faces)) : null;
+      const sheet = faces.length ? await saveImage(paths.facesDir, video.id, await encodeSheet(faces.map(({ tile }) => tile))) : null;
       let unused: string | null = sheet;
       try {
         return transaction(db, () => {
@@ -67,8 +67,8 @@ export function createFaceStore({ db, paths }: Pick<CoreDeps, 'db' | 'paths'>) {
           const people = inherit(video.id, algo, summaries, space);
           const old = clear(video.id);
           db.prepare(
-            'INSERT INTO face_scans (video_id, algo, sheet_file, source_size, source_mtime_ms, scanned_at) VALUES (?, ?, ?, ?, ?, ?)',
-          ).run(video.id, algo, sheet, video.sizeBytes, video.mtimeMs, Date.now());
+            'INSERT INTO face_scans (video_id, algo, sheet_file, source_size, source_mtime_ms, scanned_at, tile_size) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          ).run(video.id, algo, sheet, video.sizeBytes, video.mtimeMs, Date.now(), FACE_SHEET.tileSize);
           const trackOf = new Map<number, number>();
           const insertTrack = db.prepare('INSERT INTO face_tracks (video_id, person_id, centroid, masked, face_count) VALUES (?, ?, ?, ?, ?)');
           for (const [i, track] of tracks.entries()) {
@@ -83,6 +83,27 @@ export function createFaceStore({ db, paths }: Pick<CoreDeps, 'db' | 'paths'>) {
           unused = old;
           return true;
         });
+      } finally {
+        await removeImage(paths.facesDir, unused);
+      }
+    },
+    /**
+     * 얼굴 기록은 그대로 두고 시트만 바꾼다. tiles는 faces.tile의 순서다.
+     * 그사이 영상이나 얼굴 데이터가 바뀌었으면 저장하지 않고 false를 준다.
+     */
+    async replaceSheet(video: Video, oldSheet: string, tiles: readonly Buffer[]): Promise<boolean> {
+      const sheet = await saveImage(paths.facesDir, video.id, await encodeSheet(tiles));
+      let unused = sheet;
+      try {
+        const { changes } = db
+          .prepare(
+            `UPDATE face_scans SET sheet_file = ?, tile_size = ?, scanned_at = ?
+             WHERE video_id = ? AND sheet_file = ? AND source_size = ? AND source_mtime_ms = ?
+               AND EXISTS (SELECT 1 FROM videos v WHERE v.id = video_id AND v.size_bytes = source_size AND v.mtime_ms = source_mtime_ms)`,
+          )
+          .run(sheet, FACE_SHEET.tileSize, Date.now(), video.id, oldSheet, video.sizeBytes, video.mtimeMs);
+        if (changes) unused = oldSheet;
+        return changes > 0;
       } finally {
         await removeImage(paths.facesDir, unused);
       }

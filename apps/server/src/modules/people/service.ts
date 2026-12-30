@@ -8,7 +8,7 @@ import { removeImage } from '../../core/image-files.ts';
 import type { FaceStore } from './store.ts';
 import { findSimilarPeople } from './suggest.ts';
 
-const FACE_COLUMNS = 'f.id, f.video_id, f.time_sec, f.tile, s.scanned_at';
+const FACE_COLUMNS = 'f.id, f.video_id, f.time_sec, f.tile, s.scanned_at, s.tile_size';
 const VISIBLE_FACES = 'faces f JOIN face_tracks t ON t.id = f.track_id JOIN face_scans s ON s.video_id = f.video_id';
 
 const toFace = (row: Record<string, unknown>): FaceRef => ({
@@ -16,6 +16,7 @@ const toFace = (row: Record<string, unknown>): FaceRef => ({
   videoId: row.video_id as number,
   timeSec: row.time_sec as number,
   tile: row.tile as number,
+  tileSize: row.tile_size as number,
   sheetVersion: row.scanned_at as number,
 });
 
@@ -29,7 +30,7 @@ export function listPeople({ db }: Pick<AppDeps, 'db'>, ids?: readonly number[])
          FROM ${VISIBLE_FACES} JOIN people p ON p.id = t.person_id
          WHERE f.excluded = 0 ${ids ? 'AND t.person_id IN (SELECT value FROM json_each(?))' : ''}
        )
-       SELECT p.id AS person_id, p.name, p.confirmed, r.id, r.video_id, r.time_sec, r.tile, r.scanned_at,
+       SELECT p.id AS person_id, p.name, p.confirmed, r.id, r.video_id, r.time_sec, r.tile, r.scanned_at, r.tile_size,
          COALESCE(r.face_count, 0) AS face_count,
          (SELECT COUNT(*) FROM (SELECT video_id FROM face_tracks WHERE person_id = p.id
                                 UNION SELECT video_id FROM video_people WHERE person_id = p.id)) AS video_count,

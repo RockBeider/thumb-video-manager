@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
+import sharp from 'sharp';
 import { API, FACE_SHEET, type Job, type Person, type PersonDetail, type SuggestionListResult, type SystemStatus, type VideoListResult, type VideoPeople } from '@tvm/shared';
 import type { DetectedFace, FaceEngine, FrameExtractor } from '../../core/contracts.ts';
 import { openDb } from '../../core/db.ts';
@@ -29,10 +30,11 @@ function embeddingOf(person: string): Float32Array {
 async function setup(t: TestContext, names: string[], autoAnalyze = false) {
   const seen: string[] = [];
   const names_: string[] = [];
-  const control = { algo: 'fake/1', fail: '', onFrame: (_name: string) => {} };
+  const control = { algo: 'fake/1', fail: '', prepared: 0, onFrame: (_name: string) => {}, onExtract: (_name: string) => {} };
   const frames: FrameExtractor = {
     async extractAt(video, times) {
       seen.push(video.fileName);
+      control.onExtract(video.fileName);
       if (video.fileName === control.fail) throw new Error('장면 오류');
       const index = names_.push(video.fileName) - 1;
       return times.map((timeSec) => ({ timeSec, width: 1, height: 1, data: Buffer.from([index, 0, 0]) }));
@@ -42,7 +44,9 @@ async function setup(t: TestContext, names: string[], autoAnalyze = false) {
     get algo() {
       return control.algo;
     },
-    async prepare() {},
+    async prepare() {
+      control.prepared++;
+    },
     async detect({ data }) {
       const name = names_[data[0]!]!;
       control.onFrame(name);
@@ -243,6 +247,7 @@ test('버전 4 DB를 백업하고 기존 인물과 영상에 직접 지정을 �
   const old = openDb(file);
   old.exec(`
     DROP TABLE video_people;
+    ALTER TABLE face_scans DROP COLUMN tile_size;
     PRAGMA user_version = 4;
     INSERT INTO folders VALUES (1, 'videos', 0, NULL);
     INSERT INTO videos (folder_id, path, file_name, size_bytes, mtime_ms, added_at) VALUES (1, 'videos/a.mp4', 'a.mp4', 1, 0, 0);
@@ -363,6 +368,107 @@ test('사라진 시트는 다시 만들고, 없는 인물과 영상은 404다', 
   assert.equal((await ctx.app.inject({ url: API.faceSheet(ctx.id('1-a.mp4')) })).statusCode, 404);
   assert.deepEqual((await ctx.analyze()).seen, ['1-a.mp4']);
   for (const url of [API.person(999), API.videoPeople(999), API.faceSheet(999)]) assert.equal((await ctx.app.inject({ url })).statusCode, 404);
+});
+
+test('이전 크기의 얼굴 이미지는 고친 내용을 그대로 두고 이미지만 다시 캡처한다', async (t) => {
+  const ctx = await setup(t, ['1-a.mp4', '2-a.mp4', '3-b.mp4']);
+  await ctx.analyze();
+  const { db } = ctx.deps;
+  const person = ctx.personOf('1-a.mp4');
+  const detail = await ctx.send<PersonDetail>('GET', API.person(person));
+  const [excluded, cover] = detail.tracks[0]!.faces;
+  await ctx.send('POST', API.excludeFaces, { faceIds: [excluded!.id], excluded: true });
+  await ctx.send('PATCH', API.person(person), { name: '가', coverFaceId: cover!.id });
+
+  // 96px로 저장하던 때의 시트처럼 만든다.
+  const size = async (name: string) => (await sharp(join(ctx.deps.paths.facesDir, sheetOf(name))).metadata()).width;
+  const sheetOf = (name: string) => db.prepare('SELECT sheet_file FROM face_scans WHERE video_id = ?').get(ctx.id(name))!.sheet_file as string;
+  for (const name of ['1-a.mp4', '2-a.mp4', '3-b.mp4']) {
+    const file = join(ctx.deps.paths.facesDir, sheetOf(name));
+    writeFileSync(file, await sharp({ create: { width: 20 * 96, height: 96, channels: 3, background: '#f00' } }).jpeg().toBuffer());
+  }
+  db.exec('UPDATE face_scans SET tile_size = 96, scanned_at = 1');
+  const rows = () => ['faces', 'face_tracks', 'people'].map((table) => db.prepare(`SELECT * FROM ${table} ORDER BY id`).all());
+  const before = rows();
+  const old = (await ctx.people()).find(({ id }) => id === person)!.cover!;
+  assert.deepEqual([old.id, old.tileSize], [cover!.id, 96], '다시 캡처하기 전에는 이전 이미지를 보여준다');
+  const tile = async (index: number) => ctx.app.inject({ url: `${API.faceSheet(ctx.id('1-a.mp4'))}?tile=${index}` });
+  assert.equal((await sharp((await tile(old.tile)).rawPayload).metadata()).width, 96);
+  assert.equal((await tile(20)).statusCode, 404);
+
+  ctx.control.fail = '2-a.mp4';
+  const failedSheet = sheetOf('2-a.mp4');
+  const stale = sheetOf('1-a.mp4');
+  ctx.control.prepared = 0;
+  const { job } = await ctx.analyze();
+  assert.match(job.message!, /분석 0, 얼굴 이미지 다시 캡처 2, 실패 1, 인물 2명 \(2-a\.mp4: 장면 오류\)/);
+  assert.equal(ctx.control.prepared, 0, '얼굴을 찾지 않으므로 모델을 준비하지 않는다');
+  assert.deepEqual(rows(), before, '얼굴 번호, 뺀 얼굴, 대표 얼굴, 이름이 그대로다');
+  assert.equal(await size('1-a.mp4'), 20 * FACE_SHEET.tileSize);
+  assert.ok(!ctx.sheets().includes(stale), '이전 시트는 지운다');
+  assert.equal(sheetOf('2-a.mp4'), failedSheet, '실패한 영상은 이전 시트를 유지한다');
+  assert.equal(await size('2-a.mp4'), 20 * 96);
+  const fresh = (await ctx.people()).find(({ id }) => id === person)!.cover!;
+  assert.deepEqual([fresh.id, fresh.tileSize], [cover!.id, FACE_SHEET.tileSize]);
+  assert.ok(fresh.sheetVersion > old.sheetVersion);
+  assert.equal((await sharp((await tile(fresh.tile)).rawPayload).metadata()).width, FACE_SHEET.tileSize);
+
+  ctx.control.fail = '';
+  assert.deepEqual((await ctx.analyze()).seen, ['2-a.mp4'], '남은 영상만 이어서 한다');
+  assert.deepEqual((await ctx.analyze()).seen, []);
+  assert.equal(ctx.sheets().length, 3);
+
+  // 파일만 사라진 시트도 고친 내용을 지키며 다시 만들고, 원본이 바뀌면 새로 분석한다.
+  rmSync(join(ctx.deps.paths.facesDir, sheetOf('1-a.mp4')));
+  assert.match((await ctx.analyze()).job.message!, /다시 캡처 1/);
+  assert.deepEqual(rows(), before);
+  db.exec('UPDATE face_scans SET tile_size = 96');
+  appendFileSync(join(ctx.videosDir, '3-b.mp4'), 'x');
+  await ctx.scan();
+  assert.match((await ctx.analyze()).job.message!, /분석 1, 얼굴 이미지 다시 캡처 2, 실패 0/);
+});
+
+test('다시 캡처를 취소하면 끝난 영상까지 남기고, 그사이 제외한 영상은 저장하지 않는다', async (t) => {
+  const ctx = await setup(t, ['1-a.mp4', '2-a.mp4', '3-a.mp4']);
+  await ctx.analyze();
+  const { db, jobs } = ctx.deps;
+  db.exec('UPDATE face_scans SET tile_size = 96');
+  const left = () => db.prepare('SELECT COUNT(*) AS n FROM face_scans WHERE tile_size = 96').get()!.n;
+  ctx.control.onExtract = (name) => {
+    if (name === '3-a.mp4') for (const job of jobs.list()) if (job.status === 'running') jobs.cancel(job.id);
+  };
+  assert.equal((await ctx.analyze()).job.status, 'cancelled');
+  assert.ok(Number(left()) >= 1);
+  assert.equal(ctx.sheets().length, 3);
+
+  ctx.control.onExtract = (name) => {
+    if (name === '3-a.mp4') db.prepare('DELETE FROM face_scans WHERE video_id = ?').run(ctx.id(name));
+  };
+  assert.equal((await ctx.analyze()).job.status, 'done');
+  assert.equal(left(), 0);
+  assert.equal(db.prepare('SELECT 1 FROM face_scans WHERE video_id = ?').get(ctx.id('3-a.mp4')), undefined);
+});
+
+test('버전 5 DB의 얼굴 시트는 한 칸이 96px인 것으로 기록한다', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tvm-people-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'library.sqlite');
+  const old = openDb(file);
+  old.exec(`
+    ALTER TABLE face_scans DROP COLUMN tile_size;
+    PRAGMA user_version = 5;
+    INSERT INTO folders VALUES (1, 'videos', 0, NULL);
+    INSERT INTO videos (folder_id, path, file_name, size_bytes, mtime_ms, added_at) VALUES (1, 'videos/a.mp4', 'a.mp4', 1, 0, 0);
+    INSERT INTO face_scans VALUES (1, 'fake/1', 'x.jpg', 1, 0, 0);
+  `);
+  old.close();
+  const db = openDb(file);
+  try {
+    assert.ok(existsSync(`${file}.v5.bak`));
+    assert.equal(db.prepare('SELECT tile_size FROM face_scans').get()!.tile_size, 96);
+  } finally {
+    db.close();
+  }
 });
 
 test('이름을 지으면 확정하고, 겹치는 이름과 다른 인물의 얼굴은 받지 않는다', async (t) => {
@@ -518,7 +624,7 @@ test('인물 필터는 다른 조건과 함께 쓸 수 있다', async (t) => {
 function insertBiased(db: DatabaseSync, videoIds: readonly number[], peopleOf: (index: number) => [number, number]) {
   const face = db.prepare("INSERT INTO faces (video_id, time_sec, box, score, tile, embedding) VALUES (?, ?, '{}', 0.9, ?, ?)");
   for (const [index, video] of videoIds.entries()) {
-    db.prepare("INSERT INTO face_scans VALUES (?, 'fake/1', 'x.jpg', 0, 0, 0)").run(video);
+    db.prepare("INSERT INTO face_scans VALUES (?, 'fake/1', 'x.jpg', 0, 0, 0, 192)").run(video);
     for (let i = 0; i < 24; i++) {
       const vector = new Array<number>(64).fill(0);
       vector[63] = 1.5;

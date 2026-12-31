@@ -1,6 +1,6 @@
 import { readdir, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
-import { DEFAULT_SETTINGS, type Settings, type SystemStatus } from '@tvm/shared';
+import { DEFAULT_SETTINGS, HOVER_AMOUNT_RANGES, HOVER_MODES, type HoverMode, type HoverUnit, type Settings, type SystemStatus } from '@tvm/shared';
 import type { CoreDeps, Ffmpeg } from '../../core/contracts.ts';
 import { HttpError } from '../../core/errors.ts';
 import { createFfmpeg } from '../../core/ffmpeg.ts';
@@ -11,7 +11,10 @@ const ranges = {
   tileSize: [80, 480],
   ffmpegConcurrency: [1, 16],
   similarityThreshold: [0.5, 1],
+  hoverAmount: [1, 400],
+  hoverIntervalSec: [0.2, 5],
 } as const;
+const decimals: readonly string[] = ['similarityThreshold', 'hoverIntervalSec'];
 
 async function describe(runner: Ffmpeg, tool: 'ffmpeg' | 'ffprobe') {
   const path = runner.locate(tool);
@@ -47,14 +50,29 @@ export async function updateSettings({ settings }: CoreDeps, body: unknown) {
     } else if (key === 'autoAnalyzePeople') {
       if (typeof value !== 'boolean') throw new HttpError(400, '인물 자동 분석 설정은 참/거짓 값이어야 합니다.');
       patch.autoAnalyzePeople = value;
+    } else if (key === 'hoverMode') {
+      if (!HOVER_MODES.includes(value as HoverMode)) throw new HttpError(400, '미리보기 방식을 확인하세요.');
+      patch.hoverMode = value as HoverMode;
+    } else if (key === 'hoverUnit') {
+      if (typeof value !== 'string' || !Object.hasOwn(HOVER_AMOUNT_RANGES, value)) throw new HttpError(400, '미리보기 장면 수의 단위를 확인하세요.');
+      patch.hoverUnit = value as HoverUnit;
     } else {
       const field = key as keyof typeof ranges;
       const [min, max] = ranges[field];
       if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max ||
-          (field !== 'similarityThreshold' && !Number.isInteger(value))) {
+          (!decimals.includes(field) && !Number.isInteger(value))) {
         throw new HttpError(400, key + ' 값은 ' + min + '~' + max + ' 범위로 입력하세요.');
       }
       patch[field] = value;
+    }
+  }
+
+  // 허용 범위가 단위마다 다르므로, 한쪽만 바꿔도 저장된 값과 합쳐서 확인한다.
+  if (patch.hoverAmount !== undefined || patch.hoverUnit !== undefined) {
+    const { hoverAmount, hoverUnit } = { ...settings.get(), ...patch };
+    const [min, max] = HOVER_AMOUNT_RANGES[hoverUnit];
+    if (hoverAmount < min || hoverAmount > max) {
+      throw new HttpError(400, '미리보기 장면 수는 ' + min + '~' + max + (hoverUnit === 'percent' ? '%' : '장') + ' 범위로 입력하세요.');
     }
   }
 

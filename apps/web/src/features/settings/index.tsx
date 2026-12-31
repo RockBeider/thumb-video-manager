@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FFMPEG_DOWNLOAD_URL, type Settings } from '@tvm/shared';
+import { FFMPEG_DOWNLOAD_URL, HOVER_AMOUNT_RANGES, type HoverMode, type HoverUnit, type Settings } from '@tvm/shared';
 import { api } from '../../api/client.ts';
 import { invalidatePeople, queryKeys } from '../../api/queries.ts';
 import { formatBytes } from '../../components/format.ts';
@@ -151,6 +151,8 @@ const fields = [
 function Editor({ saved }: { saved: Settings }) {
   const client = useQueryClient();
   const [dirty, setDirty] = useState(false);
+  const [hoverUnit, setHoverUnit] = useState(saved.hoverUnit);
+  const [hoverMin, hoverMax] = HOVER_AMOUNT_RANGES[hoverUnit];
   const save = useMutation({
     mutationFn: api.updateSettings,
     onSuccess: (settings) => {
@@ -181,6 +183,10 @@ function Editor({ saved }: { saved: Settings }) {
           patch.ffmpegPath = String(data.get('ffmpegPath'));
           patch.ffprobePath = String(data.get('ffprobePath'));
           patch.autoAnalyzePeople = data.has('autoAnalyzePeople');
+          patch.hoverMode = data.get('hoverMode') as HoverMode;
+          patch.hoverUnit = data.get('hoverUnit') as HoverUnit;
+          patch.hoverAmount = Number(data.get('hoverAmount'));
+          patch.hoverIntervalSec = Number(data.get('hoverIntervalSec'));
           save.mutate(patch);
         }}>
         <section>
@@ -204,6 +210,36 @@ function Editor({ saved }: { saved: Settings }) {
             {generate.isSuccess && <p role="status">작업 대기열에 추가했습니다.</p>}
             <ErrorMessage error={generate.error} />
           </div>
+        </section>
+        <section>
+          <h2>미리보기</h2>
+          <p>영상 커버에 마우스를 올렸을 때 장면을 보여주는 방식입니다. 저장하면 바로 적용됩니다.</p>
+          <div className="fields">
+            <label>넘기는 방식
+              <select name="hoverMode" disabled={busy} defaultValue={saved.hoverMode}>
+                <option value="scrub">마우스 이동</option>
+                <option value="auto">자동 넘김</option>
+              </select>
+            </label>
+            <label>자동 넘김 속도(초)
+              <input type="number" required name="hoverIntervalSec" min={0.2} max={5} step="any" disabled={busy} defaultValue={saved.hoverIntervalSec} />
+              <small>한 장면을 보여주는 시간, 0.2 ~ 5</small>
+            </label>
+            <label>보여줄 장면 수
+              <input type="number" required name="hoverAmount" min={hoverMin} max={hoverMax} disabled={busy} defaultValue={saved.hoverAmount} />
+              <small>{hoverMin} ~ {hoverMax}</small>
+            </label>
+            <label>장면 수 단위
+              <select name="hoverUnit" disabled={busy} value={hoverUnit} onChange={(e) => setHoverUnit(e.target.value as HoverUnit)}>
+                <option value="count">개수</option>
+                <option value="percent">%</option>
+              </select>
+            </label>
+          </div>
+          <small>
+            영상 전체에서 고르게 골라 보여줍니다. %는 영상마다 저장된 장면 수를 기준으로 하며, 개수보다 장면이 적은 영상은 있는 장면을 모두 보여줍니다.
+            중복 비교 화면은 정확히 비교할 수 있도록 항상 모든 장면을 보여줍니다.
+          </small>
         </section>
         <section>
           <h2>인물 분석</h2>

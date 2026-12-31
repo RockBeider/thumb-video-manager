@@ -278,6 +278,14 @@ export interface Job {
 }
 
 // ---------- 설정 ----------
+/** 커버에 마우스를 올렸을 때 장면을 넘기는 방식. scrub은 마우스 이동, auto는 자동 넘김 */
+export const HOVER_MODES = ['scrub', 'auto'] as const;
+export type HoverMode = (typeof HOVER_MODES)[number];
+
+/** 미리보기 장면 수의 단위마다 입력할 수 있는 범위. percent는 영상마다 저장된 장면 수에 대한 비율이다. */
+export const HOVER_AMOUNT_RANGES = { count: [2, 400], percent: [1, 100] } as const;
+export type HoverUnit = keyof typeof HOVER_AMOUNT_RANGES;
+
 export interface Settings {
   /** 비어 있으면 자동 탐색 */
   ffmpegPath: string;
@@ -293,6 +301,12 @@ export interface Settings {
   videoExtensions: string[];
   /** 스캔으로 새 영상이나 바뀐 영상을 찾으면 인물 분석을 자동으로 이어서 실행한다. */
   autoAnalyzePeople: boolean;
+  hoverMode: HoverMode;
+  /** 미리보기로 보여줄 장면 수. 단위는 hoverUnit */
+  hoverAmount: number;
+  hoverUnit: HoverUnit;
+  /** 자동 넘김에서 한 장면을 보여주는 시간(초) */
+  hoverIntervalSec: number;
   /** 커버, 스프라이트, 얼굴 이미지를 두는 폴더. 비어 있으면 데이터 폴더. API.imageLocation으로만 바꾼다. */
   imageDir: string;
 }
@@ -306,6 +320,10 @@ export const DEFAULT_SETTINGS: Settings = {
   similarityThreshold: 0.85,
   videoExtensions: ['.mp4', '.mkv', '.avi', '.mov', '.wmv', '.webm', '.m4v', '.ts', '.m2ts', '.mpg', '.mpeg', '.flv'],
   autoAnalyzePeople: true,
+  hoverMode: 'scrub',
+  hoverAmount: 20,
+  hoverUnit: 'count',
+  hoverIntervalSec: 0.8,
   imageDir: '',
 };
 

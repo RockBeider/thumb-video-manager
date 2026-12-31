@@ -19,6 +19,10 @@ test('설정의 타입, 범위, 알 수 없는 키와 잘못된 실행 파일은
     { videoExtensions: ['*'] }, { videoExtensions: [1] }, { videoExtensions: [] },
     { ffmpegPath: false }, { ffprobePath: join(videosDir, 'ffprobe.exe') }, { tileSize: 90, ffmpegPath: fake },
     { autoAnalyzePeople: 'true' }, { autoAnalyzePeople: 1 }, { autoAnalyzePeople: null },
+    { hoverMode: 'video' }, { hoverMode: null }, { hoverUnit: 'toString' }, { hoverUnit: 1 },
+    { hoverAmount: 1 }, { hoverAmount: 401 }, { hoverAmount: 20.5 }, { hoverAmount: '20' },
+    { hoverAmount: 0, hoverUnit: 'percent' }, { hoverAmount: 101, hoverUnit: 'percent' },
+    { hoverIntervalSec: 0.1 }, { hoverIntervalSec: 5.1 },
   ]) assert.equal((await patch(invalid)).statusCode, 400, JSON.stringify(invalid));
   assert.deepEqual((await app.inject(API.settings)).json(), DEFAULT_SETTINGS);
   const saved = await patch({
@@ -29,6 +33,10 @@ test('설정의 타입, 범위, 알 수 없는 키와 잘못된 실행 파일은
   assert.equal(saved.statusCode, 200, saved.body);
   assert.deepEqual(saved.json().videoExtensions, ['.mp4', '.mkv']);
   assert.equal(saved.json().autoAnalyzePeople, false);
+  assert.equal((await patch({ hoverAmount: 200, hoverMode: 'auto', hoverIntervalSec: 0.5 })).statusCode, 200);
+  assert.equal((await patch({ hoverUnit: 'percent' })).statusCode, 400, '저장된 200은 %로 쓸 수 없다');
+  assert.equal((await patch({ hoverUnit: 'percent', hoverAmount: 1 })).statusCode, 200);
+  assert.equal((await patch({ hoverUnit: 'count' })).statusCode, 400, '저장된 1은 개수로 쓸 수 없다');
   const restored = await patch({ ffmpegPath: '', ffprobePath: '', autoAnalyzePeople: true });
   assert.equal(restored.statusCode, 200);
   assert.equal(restored.json().autoAnalyzePeople, true);

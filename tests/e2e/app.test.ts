@@ -122,6 +122,44 @@ test('폴더 등록부터 중복 영상 삭제까지 브라우저에서 진행�
     assert.ok(late.image.includes(API.sprite(id)), late.image);
   });
 
+  await step('미리보기 장면 수를 %로 줄이고 자동 넘김으로 바꾼다', async () => {
+    const saveHover = async (fill: Record<string, string>, choose: Record<string, string>) => {
+      await browser.click({ css: '.topbar a', text: '설정' });
+      for (const [name, value] of Object.entries(choose)) {
+        await browser.find({ css: `select[name=${name}]` });
+        await browser.evaluate((name: string, value: string) => {
+          const select = document.querySelector<HTMLSelectElement>(`select[name=${name}]`)!;
+          select.value = value;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        }, name, value);
+      }
+      for (const [name, value] of Object.entries(fill)) await browser.fill({ css: `input[name=${name}]` }, value);
+      await browser.click({ css: 'button', text: '설정 저장' });
+      await browser.find({ css: '[role=status]', text: '현재 저장된 설정입니다.' });
+      await browser.click({ css: '.topbar a', text: '영상' });
+    };
+    const progress = () => browser.evaluate(() => document.querySelector<HTMLElement>('.card .thumb-progress')?.style.width ?? null);
+    const card = { css: '.card', text: 'movie.mp4' };
+
+    // 30장의 10%는 3장이므로 왼쪽 끝은 1/3, 오른쪽 끝은 3/3이다.
+    await saveHover({ hoverAmount: '10' }, { hoverUnit: 'percent' });
+    const saved = await server.get<Settings>(API.settings);
+    assert.deepEqual([saved.hoverAmount, saved.hoverUnit, saved.hoverMode], [10, 'percent', 'scrub']);
+    await browser.hover(card, 0.1);
+    await browser.waitFor('첫 장면', async () => (await progress())?.startsWith('33.3'));
+    await browser.hover(card, 0.9);
+    await browser.waitFor('마지막 장면', async () => (await progress()) === '100%');
+
+    await saveHover({ hoverIntervalSec: '0.3' }, { hoverMode: 'auto' });
+    await browser.hover(card, 0.9);
+    // 마우스를 움직이지 않아도 끝까지 넘어간 뒤 처음으로 돌아온다.
+    for (const width of ['33.3', '66.6', '100', '33.3']) {
+      await browser.waitFor(`자동 넘김 ${width}%`, async () => (await progress())?.startsWith(width));
+    }
+    await browser.hover({ css: '.topbar a', text: '설정' });
+    await browser.waitFor('커버로 복귀', async () => (await progress()) === null);
+  });
+
   await step('커버를 장면과 이미지로 바꾼다', async () => {
     const { id, assets } = await videoNamed('movie.mp4');
     const imageOf = async () => Buffer.from(await (await fetch(server.url + API.cover(id))).arrayBuffer());

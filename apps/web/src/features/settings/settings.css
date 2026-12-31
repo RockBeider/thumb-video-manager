@@ -1,11 +1,13 @@
-.settings .page-head { margin-bottom: 14px; }
+.settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+/* 아래쪽 항목을 고쳐도 저장 버튼이 보이도록 상단 메뉴 아래에 고정한다. 늘린 안쪽 여백은 바깥 여백으로 되돌려 다른 화면과 제목 위치를 맞춘다. */
+.settings .page-head { grid-column: 1 / -1; position: sticky; top: var(--topbar); z-index: 5; margin-block: -8px; padding-block: 8px; background: var(--bg); }
+.settings .page-head .error { flex-basis: 100%; }
 .settings h2 { margin: 0; font-size: 17px; }
 .settings p { margin: 0; color: var(--muted); }
 .settings .error, .settings button.remove { color: var(--danger); }
 .settings [role=status] { color: var(--accent); }
-.settings .columns { display: grid; grid-template-columns: 3fr 2fr; gap: 18px; align-items: start; }
-.settings section, .settings .stack { display: grid; gap: 16px; min-width: 0; }
-.settings section { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+.settings section, .settings .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.settings section { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; }
 .settings .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .settings .row > :first-child { flex: 1; min-width: 0; }
 .settings .divider { border-top: 1px solid var(--border); padding-top: 16px; }
@@ -15,7 +17,7 @@
 .settings label.checkbox { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .settings input { min-width: 0; width: 100%; font-weight: 400; padding: 8px 10px; }
 .settings input[type='checkbox'] { width: auto; padding: 0; margin: 0; flex: none; }
-.settings button { padding: 8px 13px; font-weight: 600; }
+.settings section button { justify-self: start; padding: 8px 13px; font-weight: 600; }
 .settings button:hover:enabled { border-color: var(--accent); }
 .settings button.primary { background: var(--accent); color: var(--surface); border-color: var(--accent); }
 .settings .path { overflow-wrap: anywhere; }
@@ -26,7 +28,7 @@
 .settings a { color: var(--accent); }
 .settings .size { font-size: 21px; font-variant-numeric: tabular-nums; }
 @media (max-width: 800px) {
-  .settings .columns { grid-template-columns: 1fr; }
+  .settings { grid-template-columns: minmax(0, 1fr); }
   .settings section { padding: 15px; }
 }
 @media (max-width: 420px) {

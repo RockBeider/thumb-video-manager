@@ -29,16 +29,15 @@ export function GroupsPage() {
       <header className="page-head">
         <h1>그룹</h1>
         {groups.data && <span className="count">{groups.data.length.toLocaleString()}개</span>}
+        <form className="end" onSubmit={(event) => { event.preventDefault(); create.mutate(name); }}>
+          <input aria-label="새 그룹 이름" placeholder="새 그룹 이름" maxLength={50} value={name} onChange={(event) => setName(event.target.value)} />
+          <button className="primary" disabled={!name.trim() || create.isPending}>그룹 만들기</button>
+        </form>
       </header>
-      <p className="hint">이름을 정해 폴더나 영상을 구분합니다. 그룹을 바꾸거나 지워도 원본 파일은 그대로입니다.</p>
-      <form className="row" onSubmit={(event) => { event.preventDefault(); create.mutate(name); }}>
-        <input aria-label="새 그룹 이름" placeholder="새 그룹 이름" maxLength={50} value={name} onChange={(event) => setName(event.target.value)} />
-        <button className="primary" disabled={!name.trim() || create.isPending}>그룹 만들기</button>
-      </form>
       <ErrorMessage error={create.error ?? groups.error} />
       {groups.isPending && <p className="hint">그룹을 불러오는 중입니다.</p>}
       {groups.data?.length === 0 && (
-        <p className="empty hint">아직 그룹이 없습니다. 그룹을 만든 뒤 폴더를 지정하거나, 영상 화면에서 영상을 골라 넣으세요.</p>
+        <p className="empty hint">아직 그룹이 없습니다. 그룹을 만든 뒤 폴더를 지정하거나, 영상 화면에서 영상을 골라 넣으세요. 그룹을 바꾸거나 지워도 원본 파일은 그대로입니다.</p>
       )}
       <div className="group-cards">
         {groups.data?.map((group) => <GroupCard key={group.id} group={group} />)}
@@ -50,7 +49,7 @@ export function GroupsPage() {
 function GroupCard({ group }: { group: Group }) {
   const client = useQueryClient();
   const [name, setName] = useState<string | null>(null);
-  const [panel, setPanel] = useState<'folders' | 'excluded' | null>(null);
+  const [panel, setPanel] = useState<'folders' | 'excluded' | 'more' | null>(null);
   const onSuccess = () => invalidateGroups(client);
   const rename = useMutation({
     mutationFn: (value: string) => api.renameGroup(group.id, value),
@@ -61,7 +60,7 @@ function GroupCard({ group }: { group: Group }) {
   });
   const remove = useMutation({ mutationFn: () => api.removeGroup(group.id), onSuccess });
   const folder = useMutation({ mutationFn: (path: string) => api.setGroupFolder(group.id, path, false), onSuccess });
-  const toggle = (next: 'folders' | 'excluded') => setPanel((current) => (current === next ? null : next));
+  const toggle = (next: 'folders' | 'excluded' | 'more') => setPanel((current) => (current === next ? null : next));
 
   return (
     <section aria-label={`그룹 ${group.name}`}>
@@ -69,17 +68,6 @@ function GroupCard({ group }: { group: Group }) {
         <div className="row">
           <h2>{group.name}</h2>
           <span className="count">영상 {group.videoCount.toLocaleString()}개</span>
-          <Link to={`/?groupId=${group.id}`}>영상 보기</Link>
-          <button onClick={() => { rename.reset(); setName(group.name); }}>이름 바꾸기</button>
-          <button
-            className="remove"
-            disabled={remove.isPending}
-            onClick={() => {
-              if (window.confirm(`'${group.name}' 그룹을 지울까요?\n그룹에 지정한 내용만 사라지고 영상과 원본 파일은 그대로 남습니다.`)) remove.mutate();
-            }}
-          >
-            지우기
-          </button>
         </div>
       ) : (
         <form
@@ -97,17 +85,35 @@ function GroupCard({ group }: { group: Group }) {
           {group.folders.map((path) => (
             <li key={path}>
               <span className="path">{path}</span>
-              <button aria-label={`${path} 지정 해제`} disabled={folder.isPending} onClick={() => folder.mutate(path)}>지정 해제</button>
+              {panel === 'folders' && (
+                <button aria-label={`${path} 지정 해제`} disabled={folder.isPending} onClick={() => folder.mutate(path)}>지정 해제</button>
+              )}
             </li>
           ))}
         </ul>
       )}
-      <div className="row actions">
+      <div className="row">
+        <Link className="button" to={`/?groupId=${group.id}`}>영상 보기</Link>
         <button aria-expanded={panel === 'folders'} onClick={() => toggle('folders')}>폴더 지정</button>
         {(group.excludedCount > 0 || panel === 'excluded') && (
           <button aria-expanded={panel === 'excluded'} onClick={() => toggle('excluded')}>제외한 영상 {group.excludedCount.toLocaleString()}개</button>
         )}
+        <button className="more" aria-expanded={panel === 'more'} onClick={() => toggle('more')}>더 보기</button>
       </div>
+      {panel === 'more' && (
+        <div className="row more-actions">
+          <button onClick={() => { rename.reset(); setPanel(null); setName(group.name); }}>이름 바꾸기</button>
+          <button
+            className="remove"
+            disabled={remove.isPending}
+            onClick={() => {
+              if (window.confirm(`'${group.name}' 그룹을 지울까요?\n그룹에 지정한 내용만 사라지고 영상과 원본 파일은 그대로 남습니다.`)) remove.mutate();
+            }}
+          >
+            지우기
+          </button>
+        </div>
+      )}
       <ErrorMessage error={rename.error ?? remove.error ?? folder.error} />
       {panel === 'folders' && <FolderPicker group={group} />}
       {panel === 'excluded' && <Excluded group={group} />}

@@ -32,7 +32,7 @@ test('중복 검사 대기, 단계별 진행률, 완료 요약을 화면에 표�
   const browser = (page = await launchBrowser(server.root));
   await browser.goto(server.url);
   await browser.click({ css: '.topbar a', text: '중복' });
-  await browser.click({ css: '.dup-header button', text: '중복 검사 시작' });
+  await browser.click({ css: '.page-head button', text: '중복 검사 시작' });
   await browser.find({ css: '.dup-banner', text: '중복 검사 대기 중' });
   await browser.find({ css: '.dup-banner progress:not([value])' });
   start.resolve();

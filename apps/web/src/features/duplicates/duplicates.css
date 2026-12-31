@@ -1,5 +1,4 @@
 .duplicates {
-  --dup-subtle: light-dark(#eef1f4, #272b30);
   --dup-best-bg: light-dark(#dff4f0, #163b38);
   --dup-best-text: light-dark(#07524e, #8ee5de);
   --dup-best-border: light-dark(#76c7c0, #2b7b75);
@@ -11,11 +10,12 @@
   --dup-rep-bg: light-dark(#e6f0ff, #1d324d);
   --dup-rep-text: light-dark(#174ea6, #a8c7fa);
 
-  display: grid;
-  gap: 16px;
+  /* 선택 막대가 아래에 붙으려면 격자가 아니어야 한다. */
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.duplicates h1 { margin: 0; font-size: 22px; line-height: 36px; }
 .duplicates h2 { margin: 0; font-size: 18px; }
 .duplicates h3 { margin: 0; font-size: 14px; }
 .duplicates p { margin: 0; }
@@ -38,57 +38,6 @@
 }
 .duplicates .dup-muted { color: var(--muted); }
 
-.duplicates .dup-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.duplicates .dup-header-main {
-  display: grid;
-  gap: 4px;
-}
-
-.duplicates .dup-header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-.duplicates .dup-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.duplicates .dup-stat {
-  display: grid;
-  gap: 2px;
-  min-width: 140px;
-  padding: 8px 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-
-.duplicates .dup-stat span {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.duplicates .dup-stat strong {
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-}
-
-.duplicates .dup-stat small {
-  font-size: 11px;
-  color: var(--muted);
-}
-
 .duplicates .dup-banner {
   display: flex;
   flex-wrap: wrap;
@@ -99,15 +48,6 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   font-variant-numeric: tabular-nums;
-}
-
-/* 목록 아래쪽에서 삭제해도 결과와 실패 사유가 보이게 한다. */
-.duplicates .dup-banner-sticky {
-  position: sticky;
-  top: var(--topbar);
-  z-index: 5;
-  max-height: 40vh;
-  overflow-y: auto;
 }
 
 .duplicates .dup-banner progress {
@@ -161,48 +101,26 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.duplicates .dup-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.duplicates .dup-filters button[aria-pressed='true'] {
-  background: var(--accent);
-  color: var(--surface);
-  border-color: var(--accent);
-}
-
-.duplicates .dup-legend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.duplicates .dup-bulkbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-variant-numeric: tabular-nums;
-}
-
-.duplicates .dup-bulk-actions {
-  display: flex;
-  flex-wrap: wrap;
   gap: 8px;
+}
+
+.duplicates .dup-toolbar .dup-muted {
+  margin-left: 8px;
+  font-size: 13px;
+}
+
+.duplicates .dup-select-page {
+  margin-left: auto;
+}
+
+/* 삭제 결과. 실패가 많으면 안에서 스크롤한다. */
+.duplicates .dup-outcome-info {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  min-width: 200px;
+  max-height: 40vh;
+  overflow-y: auto;
 }
 
 .duplicates .dup-groups {
@@ -238,11 +156,6 @@
   align-items: center;
   gap: 10px;
   font-variant-numeric: tabular-nums;
-}
-
-.duplicates .dup-group-sel {
-  color: var(--text);
-  font-size: 13px;
 }
 
 .duplicates .dup-group-actions {
@@ -287,7 +200,7 @@
 
 .duplicates .dup-rail {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 440px));
   gap: 12px;
   min-width: 0;
 }

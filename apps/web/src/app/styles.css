@@ -50,8 +50,10 @@ main { padding: 20px 24px 40px; }
 :root main .action-area :is(button, select) { border-color: transparent; background: color-mix(in srgb, var(--on-float) 16%, transparent); color: inherit; white-space: nowrap; }
 :root main .action-area option { background: var(--surface); color: var(--text); }
 :root main .action-area button:hover:enabled { border-color: var(--on-float); }
+:root main .action-area button.danger { background: var(--danger); color: var(--surface); font-weight: 600; }
 :root main .action-area .end { margin-left: auto; background: none; }
-:root main .action-area .hint { flex-basis: 100%; color: inherit; font-size: 13px; }
+/* 안내문이 길어도 막대가 넓어지지 않고 줄을 바꾼다. */
+:root main .action-area .hint { flex-basis: 100%; contain: inline-size; color: inherit; font-size: 13px; }
 
 button, input, select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 5px 10px; }
 button { cursor: pointer; }

@@ -154,7 +154,7 @@ test('폴더 등록부터 중복 영상 삭제까지 브라우저에서 진행�
 
   await step('중복 검사에서 같은 파일, 다시 인코딩한 사본, 잘린 사본을 찾는다', async () => {
     await browser.click({ css: '.topbar a', text: '중복' });
-    await browser.click({ css: '.dup-header button', text: '중복 검사 시작' });
+    await browser.click({ css: '.page-head button', text: '중복 검사 시작' });
     await jobDone('dedupe');
     await browser.waitFor('묶음 3개', () => browser.evaluate(() => document.querySelectorAll('.dup-group').length === 3));
 
@@ -170,8 +170,17 @@ test('폴더 등록부터 중복 영상 삭제까지 브라우저에서 진행�
     const area = `.dup-group[aria-label$="묶음 ${group.id}"]`;
 
     assert.equal(await browser.evaluate(() => document.querySelectorAll('.dup-check input:checked').length), 0);
+    assert.equal(await browser.evaluate(() => document.querySelector('.dup-selection')), null, '고르기 전에는 삭제 버튼이 없다');
+    // 묶음을 통째로 고르면 지울 수 없다.
+    for (let i = 1; i <= group.members.length; i++) await browser.click({ css: `${area} .dup-card:nth-child(${i}) .dup-check` });
+    await browser.find({ css: '.dup-selection .hint', text: '최소 1개 영상은 남겨 두세요' });
+    assert.equal(await browser.evaluate(() => document.querySelector<HTMLButtonElement>('.dup-selection .danger')?.disabled), true);
+    await browser.press('Escape');
+    await browser.waitFor('풀린 선택', () => browser.evaluate(() => !document.querySelector('.dup-selection')));
+
     await browser.click({ css: `${area} button`, text: '대표 외 모두 선택' });
-    await browser.click({ css: `${area} button`, text: '선택 항목 영구 삭제' });
+    await browser.find({ css: '.dup-selection strong', text: '영상 1개 선택' });
+    await browser.click({ css: '.dup-selection button', text: '영구 삭제' });
     await browser.find({ css: 'dialog li', text: cut.path });
     await browser.find({ css: 'dialog', text: '앱에서 복구할 수 없습니다' });
     assert.equal(await browser.evaluate(() => document.querySelectorAll('dialog li').length), 1);
@@ -180,12 +189,12 @@ test('폴더 등록부터 중복 영상 삭제까지 브라우저에서 진행�
     assert.ok(existsSync(cut.path), '취소하면 파일을 지우지 않는다');
     assert.equal((await videos()).total, 7);
 
-    await browser.click({ css: `${area} button`, text: '선택 항목 영구 삭제' });
+    await browser.click({ css: '.dup-selection button', text: '영구 삭제' });
     await browser.click({ css: 'dialog button', text: '영구 삭제' });
-    await browser.find({ css: '.dup-banner', text: '1개 영상' }, 30_000);
+    await browser.find({ css: '.dup-outcome', text: '1개 영상' }, 30_000);
     assert.ok(
       await browser.evaluate(() => {
-        const { top, bottom } = document.querySelector('.dup-banner-sticky')!.getBoundingClientRect();
+        const { top, bottom } = document.querySelector('.dup-outcome')!.getBoundingClientRect();
         return window.scrollY > 0 && top >= 0 && bottom <= window.innerHeight;
       }),
       '목록 아래쪽에서 삭제해도 결과가 보인다',

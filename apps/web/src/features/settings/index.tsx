@@ -147,6 +147,7 @@ const fields = [
   ['similarityThreshold', '유사도 기준', 0.5, 1],
 ] as const;
 
+/** 제목 줄의 저장 버튼과 설정 양식. 폴더 등록 양식과 겹치지 않도록 버튼은 form 속성으로 연결한다. */
 function Editor({ saved }: { saved: Settings }) {
   const client = useQueryClient();
   const [dirty, setDirty] = useState(false);
@@ -161,66 +162,74 @@ function Editor({ saved }: { saved: Settings }) {
   const generate = useMutation({ mutationFn: () => api.generate({ force: true }) });
   const busy = save.isPending || generate.isPending;
   return (
-    <form className="stack" onChange={() => { setDirty(true); save.reset(); generate.reset(); }}
-      onSubmit={(e) => {
-        e.preventDefault();
-        const data = new FormData(e.currentTarget);
-        const patch: Partial<Settings> = {};
-        for (const [key] of fields) patch[key] = Number(data.get(key));
-        patch.videoExtensions = String(data.get('videoExtensions')).split(/[,\s]+/).filter(Boolean);
-        patch.ffmpegPath = String(data.get('ffmpegPath'));
-        patch.ffprobePath = String(data.get('ffprobePath'));
-        patch.autoAnalyzePeople = data.has('autoAnalyzePeople');
-        save.mutate(patch);
-      }}>
-      <section>
-        <h2>썸네일과 중복 검사</h2>
-        <div className="fields">
-          {fields.map(([key, label, min, max]) => (
-            <label key={key}>{label}
-              <input type="number" required name={key} min={min} max={max} disabled={busy}
-                step={key === 'similarityThreshold' ? 'any' : 1} defaultValue={saved[key]} />
-              <small>{min} ~ {max}</small>
+    <>
+      <header className="page-head">
+        <h1>설정</h1>
+        <div className="end">
+          <span role="status">{dirty ? '저장하지 않은 변경 사항이 있습니다.' : '현재 저장된 설정입니다.'}</span>
+          <button form="settings-form" className="primary" disabled={!dirty || busy}>{save.isPending ? '저장 중' : '설정 저장'}</button>
+        </div>
+        {save.error && <p className="error" role="alert">{save.error.message}</p>}
+      </header>
+      <form id="settings-form" className="stack" onChange={() => { setDirty(true); save.reset(); generate.reset(); }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          const patch: Partial<Settings> = {};
+          for (const [key] of fields) patch[key] = Number(data.get(key));
+          patch.videoExtensions = String(data.get('videoExtensions')).split(/[,\s]+/).filter(Boolean);
+          patch.ffmpegPath = String(data.get('ffmpegPath'));
+          patch.ffprobePath = String(data.get('ffprobePath'));
+          patch.autoAnalyzePeople = data.has('autoAnalyzePeople');
+          save.mutate(patch);
+        }}>
+        <section>
+          <h2>썸네일과 중복 검사</h2>
+          <div className="fields">
+            {fields.map(([key, label, min, max]) => (
+              <label key={key}>{label}
+                <input type="number" required name={key} min={min} max={max} disabled={busy}
+                  step={key === 'similarityThreshold' ? 'any' : 1} defaultValue={saved[key]} />
+                <small>{min} ~ {max}</small>
+              </label>
+            ))}
+          </div>
+          <label>영상 확장자
+            <input required name="videoExtensions" disabled={busy} defaultValue={saved.videoExtensions.join(', ')} />
+            <small>쉼표 또는 공백으로 구분하세요.</small>
+          </label>
+          <div className="stack divider">
+            <p>장면 수와 타일 크기는 새로 만드는 썸네일부터 적용됩니다. 기존 영상에도 적용하려면 설정을 저장한 뒤 전체 다시 만들기를 실행하세요.</p>
+            <button type="button" disabled={dirty || busy} onClick={() => generate.mutate()}>전체 다시 만들기</button>
+            {generate.isSuccess && <p role="status">작업 대기열에 추가했습니다.</p>}
+            <ErrorMessage error={generate.error} />
+          </div>
+        </section>
+        <section>
+          <h2>인물 분석</h2>
+          <div className="checkbox-field">
+            <label className="checkbox">
+              <input type="checkbox" name="autoAnalyzePeople" disabled={busy} defaultChecked={saved.autoAnalyzePeople} />
+              스캔 후 인물 자동 분석
+            </label>
+            <small>
+              스캔으로 새 영상이나 바뀐 영상을 찾으면 썸네일 생성 뒤에 인물 분석을 자동으로 실행합니다.
+              영상 하나에 10여 초가 걸립니다. 얼굴 인식 모델이 없으면 처음 실행할 때 약 49MB를 내려받습니다.
+            </small>
+          </div>
+        </section>
+        <section>
+          <h2>실행 파일</h2>
+          <FfmpegGuide />
+          <p>경로를 비워 두면 자동으로 찾습니다.</p>
+          {(['ffmpegPath', 'ffprobePath'] as const).map((key) => (
+            <label key={key}>{key.slice(0, -4)} 경로
+              <input name={key} placeholder="자동 탐색" disabled={busy} defaultValue={saved[key]} />
             </label>
           ))}
-        </div>
-        <label>영상 확장자
-          <input required name="videoExtensions" disabled={busy} defaultValue={saved.videoExtensions.join(', ')} />
-          <small>쉼표 또는 공백으로 구분하세요.</small>
-        </label>
-        <h2 className="divider">인물 분석</h2>
-        <div className="checkbox-field">
-          <label className="checkbox">
-            <input type="checkbox" name="autoAnalyzePeople" disabled={busy} defaultChecked={saved.autoAnalyzePeople} />
-            스캔 후 인물 자동 분석
-          </label>
-          <small>
-            스캔으로 새 영상이나 바뀐 영상을 찾으면 썸네일 생성 뒤에 인물 분석을 자동으로 실행합니다.
-            영상 하나에 10여 초가 걸립니다. 얼굴 인식 모델이 없으면 처음 실행할 때 약 49MB를 내려받습니다.
-          </small>
-        </div>
-        <h2 className="divider">실행 파일</h2>
-        <FfmpegGuide />
-        <p>경로를 비워 두면 자동으로 찾습니다.</p>
-        {(['ffmpegPath', 'ffprobePath'] as const).map((key) => (
-          <label key={key}>{key.slice(0, -4)} 경로
-            <input name={key} placeholder="자동 탐색" disabled={busy} defaultValue={saved[key]} />
-          </label>
-        ))}
-        <ErrorMessage error={save.error} />
-        <div className="row divider">
-          <span role="status">{dirty ? '저장하지 않은 변경 사항이 있습니다.' : '현재 저장된 설정입니다.'}</span>
-          <button className="primary" disabled={!dirty || busy}>{save.isPending ? '저장 중' : '설정 저장'}</button>
-        </div>
-      </section>
-      <section>
-        <h2>전체 다시 만들기</h2>
-        <p>장면 수와 타일 크기는 새로 만드는 썸네일부터 적용됩니다. 기존 영상에도 적용하려면 설정을 저장한 뒤 전체 다시 만들기를 실행하세요.</p>
-        <button type="button" disabled={dirty || busy} onClick={() => generate.mutate()}>전체 다시 만들기</button>
-        {generate.isSuccess && <p role="status">작업 대기열에 추가했습니다.</p>}
-        <ErrorMessage error={generate.error} />
-      </section>
-    </form>
+        </section>
+      </form>
+    </>
   );
 }
 
@@ -228,12 +237,13 @@ export function SettingsPage() {
   const settings = useQuery({ queryKey: queryKeys.settings, queryFn: api.settings });
   return (
     <div className="settings">
-      <header className="page-head"><h1>설정</h1></header>
-      <div className="columns">
-        {settings.data ? <Editor key={JSON.stringify({ ...settings.data, imageDir: '' })} saved={settings.data} /> :
-          settings.isPending ? <p>설정을 불러오는 중입니다.</p> : <ErrorMessage error={settings.error} />}
-        <div className="stack"><Folders /><Status /><ImageLocation /><FaceData /></div>
-      </div>
+      {settings.data ? <Editor key={JSON.stringify({ ...settings.data, imageDir: '' })} saved={settings.data} /> : (
+        <>
+          <header className="page-head"><h1>설정</h1></header>
+          {settings.isPending ? <p>설정을 불러오는 중입니다.</p> : <ErrorMessage error={settings.error} />}
+        </>
+      )}
+      <div className="stack"><Folders /><Status /><ImageLocation /><FaceData /></div>
     </div>
   );
 }

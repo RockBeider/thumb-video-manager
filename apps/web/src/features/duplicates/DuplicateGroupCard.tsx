@@ -8,9 +8,7 @@ import {
   formatResolution,
   formatSimilarity,
   validateGroupSelection,
-  validateDeletePlan,
   type HighlightKind,
-  type ValidDeletePlan,
 } from './logic.ts';
 import { SyncVideoThumb } from './SyncVideoThumb.tsx';
 
@@ -21,7 +19,6 @@ interface DuplicateGroupCardProps {
   onToggleVideo: (videoId: number) => void;
   onSelectNonReps: (group: DuplicateGroup) => void;
   onClearGroup: (group: DuplicateGroup) => void;
-  onRequestDelete: (plan: ValidDeletePlan) => void;
   onIgnoreGroup: (groupId: number) => void;
   onOpenVideo: (videoId: number) => void;
   onRevealVideo: (videoId: number) => void;
@@ -43,8 +40,8 @@ function MetricRow({
       <dt>{label}</dt>
       <dd title={title}>
         <span>{value}</span>
-        {highlight === 'best' && <span className="dup-pill dup-pill-best">최고</span>}
-        {highlight === 'diff' && <span className="dup-pill dup-pill-diff">다름</span>}
+        {highlight === 'best' && <span className="dup-pill dup-pill-best" title="묶음 안에서 가장 좋은 값">최고</span>}
+        {highlight === 'diff' && <span className="dup-pill dup-pill-diff" title="묶음 안에서 서로 다른 값">다름</span>}
       </dd>
     </div>
   );
@@ -58,7 +55,6 @@ export function DuplicateGroupCard({
   onToggleVideo,
   onSelectNonReps,
   onClearGroup,
-  onRequestDelete,
   onIgnoreGroup,
   onOpenVideo,
   onRevealVideo,
@@ -80,11 +76,6 @@ export function DuplicateGroupCard({
     rail.scrollBy({ left: direction * distance, behavior: 'smooth' });
   };
 
-  const handleDeleteGroup = () => {
-    const plan = validateDeletePlan([group], selectedIds);
-    if (plan.ok) onRequestDelete(plan);
-  };
-
   return (
     <section
       className={`dup-group${selection.allSelected ? ' dup-group-blocked' : ''}`}
@@ -97,31 +88,16 @@ export function DuplicateGroupCard({
           </span>
           <strong>{group.members.length}개 영상</strong>
           <span className="dup-muted">확보 가능 {formatBytes(group.reclaimableBytes)}</span>
-          <span className="dup-group-sel">
-            {selection.selectedCount > 0
-              ? `${selection.selectedCount}개 선택 (${formatBytes(selection.selectedBytes)}) · 남김 ${selection.remainingCount}개`
-              : `모두 남김 (${selection.totalCount}개)`}
-          </span>
+          {selection.selectedCount > 0 && (
+            <span>{selection.selectedCount}개 삭제 예정 · {selection.remainingCount}개 남김</span>
+          )}
         </div>
         <div className="dup-group-actions">
-          <button type="button" disabled={busy} onClick={() => onSelectNonReps(group)}>
-            대표 외 모두 선택
-          </button>
-          <button
-            type="button"
-            disabled={busy || selection.selectedCount === 0}
-            onClick={() => onClearGroup(group)}
-          >
-            선택 해제
-          </button>
-          <button
-            type="button"
-            className="dup-btn-danger"
-            disabled={busy || !selection.canDelete}
-            onClick={handleDeleteGroup}
-          >
-            선택 항목 영구 삭제
-          </button>
+          {selection.selectedCount > 0 ? (
+            <button type="button" disabled={busy} onClick={() => onClearGroup(group)}>이 묶음 선택 해제</button>
+          ) : (
+            <button type="button" disabled={busy} onClick={() => onSelectNonReps(group)}>대표 외 모두 선택</button>
+          )}
           <button type="button" disabled={busy} onClick={() => onIgnoreGroup(group.id)}>
             중복이 아님
           </button>

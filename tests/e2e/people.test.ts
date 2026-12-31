@@ -92,14 +92,14 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
     await acceptConfirms();
     await browser.click({ css: '.topbar a', text: '인물' });
     await browser.find({ css: '.cards li:first-child', text: '영상 3개' });
-    await browser.find({ css: '.filters [role=status]', text: '3명' });
+    await browser.find({ css: '.page-head [role=status]', text: '3명' });
     await browser.waitFor('160px로 보이는 선명한 얼굴 한 칸', () => browser.evaluate((stored: number) => {
       const image = document.querySelector<HTMLImageElement>('.cards li:first-child .face img');
       return image?.naturalWidth === stored && image.getBoundingClientRect().width === 160;
     }, FACE_SHEET.tileSize));
     assert.equal(await browser.evaluate(() => document.querySelectorAll('.cards .badge').length), 0);
     await browser.click({ css: '.filters label', text: '마스크 인물 2명 보기' });
-    await browser.find({ css: '.filters [role=status]', text: '5명' });
+    await browser.find({ css: '.page-head [role=status]', text: '5명' });
     assert.equal(await browser.evaluate(() => document.querySelectorAll('.cards li:nth-last-child(-n+2) .badge').length), 2);
   });
 
@@ -110,8 +110,8 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
     await browser.click({ css: 'button', text: '저장' });
     await browser.find({ css: '.person h1', text: '빨강' });
     await browser.click({ css: '.person > a', text: '인물 목록으로' });
-    await browser.click({ css: '.filters button', text: '이름 있음' });
-    await browser.find({ css: '.filters [role=status]', text: '1명' });
+    await choose('.filters select[aria-label="이름으로 거르기"]', '이름 있음');
+    await browser.find({ css: '.page-head [role=status]', text: '1명' });
     await texts('.cards strong', ['빨강']);
   });
 
@@ -120,18 +120,16 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
     await browser.fill(search, '파랑');
     await browser.find({ css: '.people .empty', text: '검색 결과가 없습니다.' });
     await browser.fill(search, '빨');
-    await browser.find({ css: '.filters [role=status]', text: '1명' });
-    await choose('.filters select', '인식된 얼굴 수');
+    await browser.find({ css: '.page-head [role=status]', text: '1명' });
+    await choose('.filters select[aria-label="정렬"]', '얼굴 많은 순');
     await browser.find({ css: '.cards .count', text: '얼굴' });
-    await choose('.filters select', '이름');
-    await browser.click({ css: '.filters button', text: '오름차순' });
+    await choose('.filters select[aria-label="정렬"]', '이름 역순');
     await browser.click({ css: '.cards a', text: '빨강' });
     await browser.find({ css: '.person h1', text: '빨강' });
     await browser.evaluate(() => history.back());
-    await browser.find({ css: '.filters button', text: '내림차순' });
+    await browser.find({ css: '.filters select' });
     assert.equal(await browser.evaluate(() => document.querySelector<HTMLInputElement>('.filters input[type=search]')?.value), '빨');
-    assert.equal(await browser.evaluate(() => document.querySelector<HTMLSelectElement>('.filters select')?.value), 'name');
-    await browser.find({ css: '.filters button[aria-pressed=true]', text: '이름 있음' });
+    assert.deepEqual(await browser.evaluate(() => [...document.querySelectorAll<HTMLSelectElement>('.filters select')].map((el) => el.selectedOptions[0]?.text)), ['이름 있음', '이름 역순']);
   });
 
   await step('상단 메뉴로 조건을 지우고, 한글을 조합해 입력해도 글자가 깨지지 않는다', async () => {

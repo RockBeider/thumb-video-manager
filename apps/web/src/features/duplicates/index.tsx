@@ -5,6 +5,7 @@ import { api } from '../../api/client.ts';
 import { queryKeys } from '../../api/queries.ts';
 import { formatBytes } from '../../components/format.ts';
 import { GroupSelect } from '../../components/GroupSelect.tsx';
+import { useEscape } from '../../components/useEscape.ts';
 import { DuplicateGroupCard } from './DuplicateGroupCard.tsx';
 import './duplicates.css';
 import {
@@ -30,7 +31,7 @@ const PAGE_SIZE = 10;
 const SUMMARY_LIMIT = 500;
 
 const FILTERS: readonly { value: DuplicateFilter; label: string }[] = [
-  { value: 'all', label: '전체' },
+  { value: 'all', label: '모든 유형' },
   { value: 'exact', label: '완전 일치' },
   { value: 'similar', label: '유사 영상' },
 ];
@@ -134,7 +135,6 @@ export function DuplicatesPage() {
   const summaryLoading = total > PAGE_SIZE && summaryQuery.isPending;
 
   const pagePlan = useMemo(() => validateDeletePlan(groups, selectedIds), [groups, selectedIds]);
-  const hasSelection = pagePlan.ids.length > 0;
 
   const viewState = resolveViewState({
     isPending: pageQuery.isPending || (groups.length === 0 && pageQuery.isFetching && activeDedupeJob === null),
@@ -246,6 +246,11 @@ export function DuplicatesPage() {
     setSelectedIds((prev) => toggleVideoSelection(prev, videoId));
   };
 
+  const clearSelection = () => setSelectedIds(createInitialSelection());
+  useEscape(() => {
+    if (!busy) clearSelection();
+  });
+
   const handleSelectNonReps = (group: DuplicateGroup) => {
     setSelectedIds((prev) => selectNonRepresentatives(group, prev));
   };
@@ -259,13 +264,7 @@ export function DuplicatesPage() {
     ignoreMutation.mutate(groupId);
   };
 
-  const handleRequestDelete = (plan: ValidDeletePlan) => {
-    if (busy) return;
-    setActionError(null);
-    setPendingPlan(plan);
-  };
-
-  const handleRequestPageDelete = () => {
+  const handleRequestDelete = () => {
     if (busy || !pagePlan.ok) return;
     setActionError(null);
     setPendingPlan(pagePlan);
@@ -273,38 +272,24 @@ export function DuplicatesPage() {
 
   return (
     <div className="duplicates">
-      <header className="dup-header">
-        <div className="dup-header-main">
-          <h1>중복 영상</h1>
-          <p className="dup-muted">완전히 같은 파일과 장면이 비슷한 영상을 나란히 비교해 정리합니다.</p>
-        </div>
-        <div className="dup-header-actions">
-          <div className="dup-stats" aria-label="중복 검사 요약">
-            <div className="dup-stat">
-              <span>{isFiltered ? '필터 묶음' : '전체 묶음'}</span>
-              <strong>{pageQuery.isSuccess ? `${summary.groupCount.toLocaleString()}개` : '-'}</strong>
-            </div>
-            <div className="dup-stat">
-              <span>확보할 수 있는 용량</span>
-              <strong>
-                {!pageQuery.isSuccess
-                  ? '-'
-                  : summaryLoading
-                    ? '계산 중...'
-                    : `${formatBytes(summary.reclaimableBytes)}${summary.isPartial ? ' 이상' : ''}`}
-              </strong>
-              {summary.isPartial && !summaryLoading && (
-                <small>상위 {summary.sampledCount.toLocaleString()}묶음 기준</small>
-              )}
-            </div>
-          </div>
+      <header className="page-head">
+        <h1>중복 영상</h1>
+        {pageQuery.isSuccess && (
+          <span className="dup-muted" role="status">
+            {summary.groupCount.toLocaleString()}묶음
+            {summary.groupCount > 0 && (summaryLoading
+              ? ' · 용량 계산 중'
+              : ` · ${formatBytes(summary.reclaimableBytes)}${summary.isPartial ? ' 이상' : ''} 확보 가능`)}
+          </span>
+        )}
+        <div className="end">
           <button
             type="button"
             className="dup-btn-primary"
             disabled={checking}
             onClick={() => startDedupe.mutate()}
           >
-            {checking ? '중복 검사 중...' : '중복 검사 시작'}
+            {checking ? '중복 검사 중' : '중복 검사 시작'}
           </button>
         </div>
       </header>
@@ -330,79 +315,28 @@ export function DuplicatesPage() {
         </div>
       )}
 
-      {actionError && (
-        <div className="dup-banner dup-banner-error dup-banner-sticky" role="alert">
-          <div className="dup-banner-info">{actionError}</div>
-          <button type="button" onClick={() => setActionError(null)}>
-            닫기
-          </button>
-        </div>
-      )}
-
-      {notice && (
-        <div className="dup-banner dup-banner-status" role="status">
-          <div className="dup-banner-info">{notice}</div>
-          <button type="button" onClick={() => setNotice(null)}>
-            닫기
-          </button>
-        </div>
-      )}
-
-      {deleteOutcome && (
-        <div
-          className={`dup-banner dup-banner-sticky${deleteOutcome.failedCount > 0 ? ' dup-banner-error' : ' dup-banner-status'}`}
-          role={deleteOutcome.failedCount > 0 ? 'alert' : 'status'}
-        >
-          <div className="dup-banner-info">
-            <strong>
-              {deleteOutcome.deletedCount > 0
-                ? `${deleteOutcome.deletedCount.toLocaleString()}개 영상(${formatBytes(deleteOutcome.deletedBytes)})을 영구 삭제했습니다.`
-                : '삭제한 영상이 없습니다.'}
-              {deleteOutcome.failedCount > 0 && ` (${deleteOutcome.failedCount.toLocaleString()}개 실패)`}
-            </strong>
-            {deleteOutcome.needsRecheck && (
-              <span>대표 영상을 삭제한 유사 묶음이 있습니다. 남은 영상끼리 정확히 비교하려면 중복 검사를 다시 실행하세요.</span>
-            )}
-            {deleteOutcome.failedCount > 0 && (
-              <ul className="dup-failed-list">
-                {deleteOutcome.failed.map((item) => (
-                  <li key={`${item.id}-${item.reason}`}>
-                    <strong>{item.fileName}</strong>: {item.reason}
-                    {item.path && <span> ({item.path})</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <button type="button" onClick={() => setDeleteOutcome(null)}>
-            닫기
-          </button>
-        </div>
-      )}
-
       <div className="dup-toolbar">
-        <div className="dup-filters" role="group" aria-label="중복 유형 필터">
-          {FILTERS.map((item) => (
+        <select
+          aria-label="중복 유형"
+          value={kindFilter}
+          onChange={(event) => changeFilter(event.target.value as DuplicateFilter, groupFilter)}
+        >
+          {FILTERS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        <GroupSelect value={groupFilter} onChange={(group) => changeFilter(kindFilter, group)} />
+        {viewState === 'list' && (
+          <>
+            <span className="dup-muted">커버 위에서 마우스나 방향키를 움직이면 같은 비율의 장면을 함께 비교합니다.</span>
             <button
-              key={item.value}
               type="button"
-              aria-pressed={kindFilter === item.value}
-              onClick={() => changeFilter(item.value, groupFilter)}
+              className="dup-select-page"
+              disabled={busy}
+              onClick={() => setSelectedIds((prev) => selectPageNonRepresentatives(groups, prev))}
             >
-              {item.label}
+              이 페이지에서 대표 외 모두 선택
             </button>
-          ))}
-          <GroupSelect value={groupFilter} onChange={(group) => changeFilter(kindFilter, group)} />
-        </div>
-        <div className="dup-legend" aria-label="비교 표시 안내">
-          <span>
-            <span className="dup-pill dup-pill-best">최고</span> 묶음 내 가장 좋은 값
-          </span>
-          <span>
-            <span className="dup-pill dup-pill-diff">다름</span> 서로 다른 값
-          </span>
-          <span>스프라이트 위에 마우스나 방향키를 움직이면 같은 비율의 장면을 함께 비교합니다.</span>
-        </div>
+          </>
+        )}
       </div>
 
       {groupFilter !== null && viewState === 'list' && (
@@ -473,53 +407,6 @@ export function DuplicatesPage() {
 
       {viewState === 'list' && (
         <>
-          <div className="dup-bulkbar">
-            <div>
-              {hasSelection ? (
-                <span>
-                  현재 페이지에서 <strong>{pagePlan.ids.length.toLocaleString()}개</strong> 선택 (
-                  <strong>{formatBytes(pagePlan.totalBytes)}</strong>)
-                </span>
-              ) : (
-                <span className="dup-muted">
-                  삭제할 영상을 직접 고르거나 대표 외 모두 선택 버튼을 누르세요.
-                </span>
-              )}
-            </div>
-            <div className="dup-bulk-actions">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setSelectedIds((prev) => selectPageNonRepresentatives(groups, prev))}
-              >
-                현재 페이지 대표 외 모두 선택
-              </button>
-              <button
-                type="button"
-                disabled={busy || !hasSelection}
-                onClick={() => setSelectedIds(createInitialSelection())}
-              >
-                선택 모두 해제
-              </button>
-              <button
-                type="button"
-                className="dup-btn-danger"
-                disabled={busy || !pagePlan.ok}
-                onClick={handleRequestPageDelete}
-              >
-                {hasSelection
-                  ? `선택한 ${pagePlan.ids.length.toLocaleString()}개 영구 삭제`
-                  : '영구 삭제'}
-              </button>
-            </div>
-          </div>
-
-          {pagePlan.reason === 'all-selected' && (
-            <p className="dup-alert" role="alert">
-              {pagePlan.message}
-            </p>
-          )}
-
           <div className="dup-groups">
             {groups.map((group) => (
               <DuplicateGroupCard
@@ -530,7 +417,6 @@ export function DuplicatesPage() {
                 onToggleVideo={handleToggleVideo}
                 onSelectNonReps={handleSelectNonReps}
                 onClearGroup={handleClearGroup}
-                onRequestDelete={handleRequestDelete}
                 onIgnoreGroup={handleIgnoreGroup}
                 onOpenVideo={(id) => openMutation.mutate(id)}
                 onRevealVideo={(id) => revealMutation.mutate(id)}
@@ -562,6 +448,59 @@ export function DuplicatesPage() {
           )}
         </>
       )}
+
+      {/* 목록 어디에서 골라도 보이도록 화면 아래에 붙인다. 삭제는 여기에서만 시작한다. */}
+      <div className="action-area">
+        {actionError && (
+          <div className="error" role="alert">
+            <span>{actionError}</span>
+            <button type="button" className="end" onClick={() => setActionError(null)}>닫기</button>
+          </div>
+        )}
+        {notice && (
+          <div>
+            <p role="status">{notice}</p>
+            <button type="button" className="end" onClick={() => setNotice(null)}>닫기</button>
+          </div>
+        )}
+        {deleteOutcome && (
+          <div
+            className={`dup-outcome${deleteOutcome.failedCount > 0 ? ' error' : ''}`}
+            role={deleteOutcome.failedCount > 0 ? 'alert' : 'status'}
+          >
+            <div className="dup-outcome-info">
+              <strong>
+                {deleteOutcome.deletedCount > 0
+                  ? `${deleteOutcome.deletedCount.toLocaleString()}개 영상(${formatBytes(deleteOutcome.deletedBytes)})을 영구 삭제했습니다.`
+                  : '삭제한 영상이 없습니다.'}
+                {deleteOutcome.failedCount > 0 && ` (${deleteOutcome.failedCount.toLocaleString()}개 실패)`}
+              </strong>
+              {deleteOutcome.needsRecheck && (
+                <span>대표 영상을 삭제한 유사 묶음이 있습니다. 남은 영상끼리 정확히 비교하려면 중복 검사를 다시 실행하세요.</span>
+              )}
+              {deleteOutcome.failedCount > 0 && (
+                <ul className="dup-failed-list">
+                  {deleteOutcome.failed.map((item) => (
+                    <li key={`${item.id}-${item.reason}`}>
+                      <strong>{item.fileName}</strong>: {item.reason}
+                      {item.path && <span> ({item.path})</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <button type="button" className="end" onClick={() => setDeleteOutcome(null)}>닫기</button>
+          </div>
+        )}
+        {pagePlan.ids.length > 0 && (
+          <div className="dup-selection" role="group" aria-label="고른 영상">
+            <strong>영상 {pagePlan.ids.length.toLocaleString()}개 선택 · {formatBytes(pagePlan.totalBytes)}</strong>
+            <button type="button" className="danger" disabled={busy || !pagePlan.ok} onClick={handleRequestDelete}>영구 삭제</button>
+            <button type="button" className="end" disabled={busy} onClick={clearSelection}>선택 해제</button>
+            {!pagePlan.ok && <p className="hint">{pagePlan.message}</p>}
+          </div>
+        )}
+      </div>
 
       <DeleteConfirmDialog
         plan={pendingPlan}

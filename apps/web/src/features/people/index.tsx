@@ -10,8 +10,16 @@ import { isMaskedSingle, personLabel } from '../../components/person.ts';
 import { SUGGESTION_COUNT, summarizeFacesJob, visiblePeople, type NameFilter, type PeopleSort } from './logic.ts';
 import { ErrorMessage, MaskedBadge } from './parts.tsx';
 
-const FILTERS: [NameFilter, string][] = [['all', '전체'], ['named', '이름 있음'], ['unnamed', '이름 없음']];
-const SORTS: [PeopleSort, string][] = [['videoCount', '영상 수'], ['faceCount', '인식된 얼굴 수'], ['name', '이름 (가나다·ABC)']];
+const FILTERS: [NameFilter, string][] = [['all', '모든 인물'], ['named', '이름 있음'], ['unnamed', '이름 없음']];
+/** 기준마다 기본 순서와 뒤집은 순서를 차례로 둔다. */
+const SORTS: { sort: PeopleSort; reversed: boolean; label: string }[] = [
+  { sort: 'videoCount', reversed: false, label: '영상 많은 순' },
+  { sort: 'videoCount', reversed: true, label: '영상 적은 순' },
+  { sort: 'faceCount', reversed: false, label: '얼굴 많은 순' },
+  { sort: 'faceCount', reversed: true, label: '얼굴 적은 순' },
+  { sort: 'name', reversed: false, label: '이름순' },
+  { sort: 'name', reversed: true, label: '이름 역순' },
+];
 /** 목록에서 보여줄 얼굴 크기(px) */
 const FACE_SIZE = 160;
 const NO_FACES_JOB = summarizeFacesJob([]);
@@ -64,14 +72,15 @@ export function PeoplePage() {
   const name = FILTERS.find(([value]) => value === params.get('name'))?.[0] ?? 'all';
   const withMasked = params.get('masked') === '1';
   const search = params.get('q') ?? '';
-  const sort = SORTS.find(([value]) => value === params.get('sort'))?.[0] ?? 'videoCount';
+  const sort = SORTS.find((item) => item.sort === params.get('sort'))?.sort ?? 'videoCount';
   const reversed = params.get('reverse') === '1';
   const order = (sort === 'name') !== reversed ? 'asc' : 'desc';
-  const change = (key: string, value: string | null) => {
+  const change = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
-    if (key === 'sort') next.delete('reverse');
-    if (value === null) next.delete(key);
-    else next.set(key, value);
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === null) next.delete(key);
+      else next.set(key, value);
+    }
     setParams(next, { replace: true });
   };
 
@@ -84,6 +93,7 @@ export function PeoplePage() {
     <div className="people">
       <header className="page-head">
         <h1>인물</h1>
+        {!!people.data?.length && <span className="count" role="status">{shown.length.toLocaleString()}명</span>}
         <div className="end">
           {!!people.data?.length && (
             <Link className="button" to="/people/suggestions">합치기 제안{totals && ` ${suggested.toLocaleString()}쌍`}</Link>
@@ -93,7 +103,9 @@ export function PeoplePage() {
           </button>
         </div>
       </header>
-      <p className="hint">얼굴이 닮은 영상을 자동으로 묶은 결과입니다. 인물을 눌러 이름을 짓거나 잘못 묶인 영상을 옮기세요.</p>
+      {!!people.data?.length && people.data.every((person) => person.name === null) && (
+        <p className="hint">얼굴이 닮은 영상을 자동으로 묶은 결과입니다. 인물을 눌러 이름을 짓거나 잘못 묶인 영상을 옮기세요.</p>
+      )}
       <ErrorMessage error={analyze.error ?? people.error ?? suggestions.error} />
       {visibleProblem && (
         <div className="notice row" role="alert">
@@ -108,25 +120,26 @@ export function PeoplePage() {
       {!!people.data?.length && (
         <>
           <div className="row filters">
-            <SearchBox value={search} onChange={(value) => change('q', value || null)} />
-            <div className="row">
-              <select aria-label="정렬 기준" value={sort} onChange={(event) => change('sort', event.target.value === 'videoCount' ? null : event.target.value)}>
-                {SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-              <button onClick={() => change('reverse', reversed ? null : '1')}>{order === 'asc' ? '오름차순' : '내림차순'}</button>
-            </div>
-            <div className="row" role="group" aria-label="이름으로 거르기">
-              {FILTERS.map(([value, label]) => (
-                <button key={value} aria-pressed={name === value} onClick={() => change('name', value === 'all' ? null : value)}>{label}</button>
-              ))}
-            </div>
+            <SearchBox value={search} onChange={(value) => change({ q: value || null })} />
+            <select aria-label="이름으로 거르기" value={name} onChange={(event) => change({ name: event.target.value === 'all' ? null : event.target.value })}>
+              {FILTERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            <select
+              aria-label="정렬"
+              value={SORTS.findIndex((item) => item.sort === sort && item.reversed === reversed)}
+              onChange={(event) => {
+                const next = SORTS[Number(event.target.value)]!;
+                change({ sort: next.sort === 'videoCount' ? null : next.sort, reverse: next.reversed ? '1' : null });
+              }}
+            >
+              {SORTS.map(({ label }, i) => <option key={label} value={i}>{label}</option>)}
+            </select>
             {maskedCount > 0 && name !== 'named' && (
               <label>
-                <input type="checkbox" checked={withMasked} onChange={(event) => change('masked', event.target.checked ? '1' : null)} />
+                <input type="checkbox" checked={withMasked} onChange={(event) => change({ masked: event.target.checked ? '1' : null })} />
                 마스크 인물 {maskedCount.toLocaleString()}명 보기
               </label>
             )}
-            <span className="count" role="status">{shown.length.toLocaleString()}명</span>
           </div>
           {shown.length === 0 && <p className="empty hint">{search.trim() ? '검색 결과가 없습니다.' : name === 'named' ? '이름을 지은 인물이 없습니다.' : '조건에 맞는 인물이 없습니다.'}</p>}
           <ul className="cards large">

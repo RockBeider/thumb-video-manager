@@ -230,7 +230,7 @@ test('그룹에 폴더와 영상을 지정하고, 일부를 제외하고, 그룹
   await step('중복 화면을 그룹으로 거르면 그룹 밖 영상을 표시한다', async () => {
     await browser.click({ css: '.topbar a', text: '중복' });
     await browser.find({ css: '.dup-group' });
-    await choose('.dup-filters select', '회사');
+    await choose('.dup-toolbar select[aria-label="그룹"]', '회사');
     await browser.find({ css: '.dup-card', text: 'beach-copy.mp4' });
     // 같은 영상이 유사 영상 묶음에도 포함될 수 있으므로 복사본이 있는 완전 일치 묶음만 확인한다.
     const outside = () => browser.evaluate(() =>
@@ -247,6 +247,11 @@ test('그룹에 폴더와 영상을 지정하고, 일부를 제외하고, 그룹
     await browser.find({ css: `${card} .count`, text: '영상 2개' });
 
     await browser.evaluate(() => { window.confirm = () => true; });
+    await browser.click({ css: `${card} button`, text: '더 보기' });
+    await browser.click({ css: `${card} button`, text: '이름 바꾸기' });
+    await browser.fill({ css: `${card} input[aria-label="그룹 이름"]` }, '여행');
+    await browser.click({ css: `${card} button`, text: '저장' });
+    await browser.click({ css: `${card} button`, text: '더 보기' });
     await browser.click({ css: `${card} button`, text: '지우기' });
     await browser.waitFor('지워진 그룹', async () => !(await groupNamed('여행')));
     assert.equal((await server.get<VideoListResult>(API.videos)).total, 5);

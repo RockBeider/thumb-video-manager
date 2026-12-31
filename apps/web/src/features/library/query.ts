@@ -19,8 +19,8 @@ export const NO_PANEL_FILTERS = { folderId: null, groupId: null, personId: null,
 export const STATUS_LABELS: Record<VideoStatus, string> = { ok: '정상', error: '읽기 실패', missing: '사라진 영상' };
 
 export const SORT_OPTIONS: { sort: VideoSort; order: Filters['order']; label: string }[] = [
-  { sort: 'mtimeMs', order: 'desc', label: '최근 수정한 순' },
-  { sort: 'mtimeMs', order: 'asc', label: '오래전 수정한 순' },
+  { sort: 'mtimeMs', order: 'desc', label: '최근 추가한 순' },
+  { sort: 'mtimeMs', order: 'asc', label: '오래전 추가한 순' },
   { sort: 'fileName', order: 'asc', label: '파일 이름순' },
   { sort: 'fileName', order: 'desc', label: '파일 이름 역순' },
   { sort: 'sizeBytes', order: 'desc', label: '용량 큰 순' },

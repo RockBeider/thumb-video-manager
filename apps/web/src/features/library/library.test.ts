@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import type { Job } from '@tvm/shared';
 import { appearanceLabel, toAppearances } from './appearances.ts';
 import { summarizeJobs } from './jobs.ts';
-import { formatSceneTime, gridLayout, moveIndex, nearestTile, pagesForRows, readableError } from './layout.ts';
-import { applyFilters, DEFAULT_FILTERS, isFiltered, parseFilters, parseId, toListQuery, withVideo } from './query.ts';
+import { formatSceneTime, gridLayout, moveIndex, nearestTile, pagesForRows, parseThumbSize, readableError } from './layout.ts';
+import { applyFilters, DEFAULT_FILTERS, isFiltered, panelFilters, parseFilters, parseId, SORT_OPTIONS, toListQuery, withVideo } from './query.ts';
 
 test('조건을 주소에 쓰고 다시 읽는다', () => {
   const filters = { search: '여행 100%', folderId: 3, groupId: 'none', personId: 5, status: 'error', sort: 'fileName', order: 'asc' } as const;
@@ -35,6 +35,18 @@ test('정렬만 바꾼 상태는 검색 조건으로 보지 않는다', () => {
   assert.equal(isFiltered({ ...DEFAULT_FILTERS, status: 'missing' }), true);
   assert.equal(isFiltered({ ...DEFAULT_FILTERS, groupId: 1 }), true);
   assert.equal(isFiltered({ ...DEFAULT_FILTERS, personId: 1 }), true);
+  assert.equal(isFiltered({ ...DEFAULT_FILTERS, search: 'a' }), true);
+});
+
+test('필터 칸에서 고른 조건만 센다', () => {
+  assert.deepEqual(panelFilters({ ...DEFAULT_FILTERS, search: 'a', sort: 'fileName' }), []);
+  assert.deepEqual(panelFilters({ ...DEFAULT_FILTERS, status: 'ok', groupId: 'none', folderId: 3 }), ['folderId', 'groupId', 'status']);
+});
+
+test('정렬 선택란에 모든 기준과 방향이 하나씩 있다', () => {
+  const pairs = SORT_OPTIONS.map(({ sort, order }) => `${sort} ${order}`);
+  assert.equal(new Set(pairs).size, 8);
+  assert.equal(pairs[0], `${DEFAULT_FILTERS.sort} ${DEFAULT_FILTERS.order}`);
 });
 
 test('너비에 맞춰 열 수를 정한다', () => {
@@ -44,12 +56,18 @@ test('너비에 맞춰 열 수를 정한다', () => {
 
 test('썸네일을 키우면 열 수가 줄고 행 높이가 늘어난다', () => {
   for (const width of [360, 1200]) {
-    const small = gridLayout(width, 'small');
+    const small = gridLayout(width, 140);
     const medium = gridLayout(width);
-    const large = gridLayout(width, 'large');
+    const large = gridLayout(width, 400);
     assert.ok(small.columns > medium.columns && medium.columns > large.columns);
     assert.ok(small.rowHeight < medium.rowHeight && medium.rowHeight < large.rowHeight);
   }
+});
+
+test('저장된 썸네일 크기를 읽는다', () => {
+  assert.deepEqual(['small', 'medium', 'large'].map(parseThumbSize), [150, 210, 320], '세 단계로 고르던 때의 값');
+  assert.deepEqual([260, 20, 9999].map(parseThumbSize), [260, 140, 400]);
+  assert.deepEqual([undefined, null, 'huge', NaN, {}].map(parseThumbSize), [210, 210, 210, 210, 210]);
 });
 
 test('보이는 행에 필요한 페이지만 고른다', () => {

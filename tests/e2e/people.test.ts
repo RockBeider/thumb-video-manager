@@ -337,18 +337,20 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
     await texts('.card-name', ['one.mp4', 'two.mp4', 'three.mp4']);
     assert.equal(await browser.evaluate(() => location.search), `?personId=${red.id}`);
     assert.equal(await browser.evaluate(() => {
-      const centers = [...document.querySelectorAll('.toolbar input, .toolbar select, .toolbar button, .toolbar .total')].map((el) => {
+      const centers = [...document.querySelectorAll('.toolbar input, .toolbar select, .toolbar button')].map((el) => {
         const rect = el.getBoundingClientRect();
         return rect.top + rect.height / 2;
       });
       return Math.max(...centers) - Math.min(...centers) < 2;
-    }), true, '인물 선택란이 있어도 도구 모음은 한 줄이다');
+    }), true, '도구 막대는 한 줄이다');
+    await browser.find({ css: '.chips .chip', text: '빨강' });
+    await browser.click({ css: '.toolbar button', text: '필터 1' });
     await browser.fill({ css: '.toolbar input' }, 'two');
     await texts('.card-name', ['two.mp4']);
     await browser.fill({ css: '.toolbar input' }, '');
-    await choose('.toolbar select[aria-label="인물"]', '모든 인물');
+    await choose('.filter-panel select[aria-label="인물"]', '모든 인물');
     await texts('.card-name', ['one.mp4', 'two.mp4', 'three.mp4', 'four.mp4', 'mask-one.mp4', 'mask-two.mp4', 'nobody.mp4']);
-    await choose('.toolbar select[aria-label="인물"]', '빨강');
+    await choose('.filter-panel select[aria-label="인물"]', '빨강');
 
     await browser.click({ css: '.card', text: 'three.mp4' });
     await browser.find({ css: '.video-people a', text: '빨강' });
@@ -376,13 +378,12 @@ test('인물을 합치고 나누고 이름을 지어 영상을 거른다', async
     assert.match((await asked()).join(), /제외를 풀까요/);
     await browser.click({ css: '.detail-head button', text: '닫기' });
 
-    await browser.click({ css: '.page-head button', text: '선택' });
-    await browser.click({ css: '.card', text: 'one.mp4' });
+    // 체크박스를 누르지 않아도 Shift를 누른 채 카드를 누르면 고르기 시작한다.
+    await browser.click({ css: '.card', text: 'one.mp4' }, { shift: true });
     await browser.click({ css: '.selection-bar button', text: '인물 분석에서 제외' });
-    await browser.find({ css: '.selection-bar [role=status]', text: '1개 영상을 인물 분석에서 제외했습니다.' });
+    await browser.find({ css: '.action-area [role=status]', text: '1개 영상을 인물 분석에서 제외했습니다.' });
     await texts('.card-name', ['two.mp4']);
     assert.match((await asked()).join(), /고른 영상 1개를/);
-    await browser.click({ css: '.selection-bar button', text: '선택 끝내기' });
   });
 
   await step('설정에서 자동 분석을 켜고 끄며, 인물 화면에서 직접 분석한다', async () => {

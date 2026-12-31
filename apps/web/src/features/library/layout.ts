@@ -12,15 +12,22 @@ export interface GridLayout {
   rowHeight: number;
 }
 
-export type ThumbSize = 'small' | 'medium' | 'large';
+/** 썸네일 크기 슬라이더의 범위. 카드의 최소 너비(px)이고, 남는 폭은 카드가 나눠 갖는다. */
+export const THUMB_SIZE = { min: 140, max: 400, step: 10, initial: 210 };
+/** 크기를 세 단계로 고르던 때 브라우저에 저장된 값 */
+const OLD_SIZES: Record<string, number> = { small: 150, medium: 210, large: 320 };
 
-export function minCardWidth(size: ThumbSize, narrow: boolean): number {
-  if (size === 'small') return narrow ? 100 : 150;
-  if (size === 'large') return narrow ? 260 : 320;
-  return narrow ? 140 : 210;
+/** 브라우저에 저장된 크기를 읽는다. 알 수 없는 값이면 기본 크기로 한다. */
+export function parseThumbSize(saved: unknown): number {
+  const size = typeof saved === 'string' ? OLD_SIZES[saved] : saved;
+  if (typeof size !== 'number' || !Number.isFinite(size)) return THUMB_SIZE.initial;
+  return Math.min(THUMB_SIZE.max, Math.max(THUMB_SIZE.min, size));
 }
 
-export function gridLayout(width: number, size: ThumbSize = 'medium'): GridLayout {
+/** 좁은 화면에서는 같은 크기를 골라도 카드를 줄여 여러 열을 지킨다. */
+export const minCardWidth = (size: number, narrow: boolean): number => (narrow ? Math.round((size * 2) / 3) : size);
+
+export function gridLayout(width: number, size: number = THUMB_SIZE.initial): GridLayout {
   const minCard = minCardWidth(size, width < 520);
   const columns = Math.max(1, Math.floor((width + GAP) / (minCard + GAP)));
   const cardWidth = Math.max(0, (width - GAP * (columns - 1)) / columns);

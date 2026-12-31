@@ -64,14 +64,6 @@
 .people .link { padding: 0; border: 0; background: none; color: var(--text); font-weight: 600; text-align: left; white-space: normal; }
 .people .link:hover { color: var(--accent); }
 
-.people .action-area { position: sticky; bottom: 20px; z-index: 5; display: grid; justify-items: center; gap: 8px; }
-.people .action-area > * { max-width: 100%; padding: 8px 8px 8px 16px; border: 0; border-radius: 10px; background: var(--float); color: var(--on-float); box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); }
-.people .action-area > .error { padding-right: 16px; background: var(--surface); color: var(--danger); }
-.people .action-area button { border-color: transparent; background: color-mix(in srgb, var(--on-float) 16%, transparent); }
-.people .action-area button:hover:enabled { border-color: var(--on-float); }
-.people .action-area .end { background: none; }
-.people .action-area a { color: inherit; }
-.people .action-area .hint { flex-basis: 100%; color: inherit; font-size: 13px; }
 .people .file { min-width: 0; overflow-wrap: anywhere; }
 .people .faces { display: flex; flex-wrap: wrap; gap: 6px; }
 .people .face-button { display: grid; justify-items: center; padding: 3px; font-size: 12px; font-variant-numeric: tabular-nums; }

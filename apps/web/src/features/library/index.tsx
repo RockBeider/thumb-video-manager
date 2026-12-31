@@ -9,7 +9,7 @@ import { DetailPanel } from './DetailPanel.tsx';
 import { GroupGrid } from './GroupGrid.tsx';
 import { useLibraryView } from './useLibraryView.ts';
 import { summarizeJobs } from './jobs.ts';
-import { applyFilters, isFiltered, parseFilters, toListQuery, type Filters } from './query.ts';
+import { applyFilters, isFiltered, NO_PANEL_FILTERS, parseFilters, toListQuery, type Filters } from './query.ts';
 import { SelectionBar } from './SelectionBar.tsx';
 import { Toolbar } from './Toolbar.tsx';
 import { currentParams, useOpenVideo } from './useOpenVideo.ts';
@@ -42,35 +42,35 @@ export function LibraryPage() {
   const changeFilters = (patch: Partial<Filters>, options?: { replace: boolean }) => setParams(applyFilters(currentParams(), patch), options);
 
   // 조건을 바꿔 가며 모을 수 있도록 고른 영상은 조건이 바뀌어도 유지한다.
-  const [selected, setSelected] = useState<ReadonlySet<number> | null>(null);
+  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
+  const [targetGroup, setTargetGroup] = useState<number | null>(null);
+  /** 고른 영상에 한 동작의 결과 */
+  const [notice, setNotice] = useState<string | null>(null);
   /** Shift로 고를 때의 시작 위치 */
   const anchor = useRef<number | null>(null);
   const addRange = useMutation({
     mutationFn: ({ from, to }: { from: number; to: number }) => fetchIds(listQuery, from, to),
-    onSuccess: (ids) => setSelected((prev) => prev && new Set([...prev, ...ids])),
+    onSuccess: (ids) => setSelected((prev) => new Set([...prev, ...ids])),
   });
   const select = useEffectEvent((index: number, id: number, range: boolean) => {
     if (addRange.isPending || list.isStale) return;
     addRange.reset();
+    setNotice(null);
     const from = anchor.current;
     anchor.current = index;
     if (range && from !== null) return addRange.mutate({ from: Math.min(from, index), to: Math.max(from, index) });
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+    const next = new Set(selected);
+    if (!next.delete(id)) next.add(id);
+    if (!next.size) anchor.current = null;
+    setSelected(next);
   });
   const onSelect = useCallback((index: number, id: number, range: boolean) => select(index, id, range), []);
   const clearSelection = () => {
-    anchor.current = null;
-    setSelected(new Set());
-  };
-  const setSelecting = (selecting: boolean) => {
+    // 사이의 영상을 받아 오는 중에 지우면 늦게 도착한 영상만 골라진다.
+    if (addRange.isPending) return;
     anchor.current = null;
     addRange.reset();
-    setSelected(selecting ? new Set() : null);
-    if (selecting) close();
+    setSelected(new Set());
   };
 
   // 조건이 바뀌면 처음부터 보여준다.
@@ -84,24 +84,13 @@ export function LibraryPage() {
     window.scrollTo(0, 0);
   }, [listKey]);
 
-  useEscape(() => (selected ? setSelecting(false) : close()));
+  useEscape(() => (selected.size ? clearSelection() : close()));
 
   const initial = useMemo(() => (openId === null ? undefined : list.find(openId)?.video), [openId]);
 
   return (
     <div className="library">
-      <Toolbar view={view} filters={filters} folders={folders.data} total={list.total} scanning={jobs.scanning} selecting={selected !== null} onChange={changeFilters} onSelecting={setSelecting} />
-      {selected && (
-        <SelectionBar
-          selected={selected}
-          total={list.total}
-          loading={addRange.isPending || list.isStale}
-          error={addRange.error}
-          onSelectAll={() => list.total && addRange.mutate({ from: 0, to: list.total - 1 })}
-          onClear={clearSelection}
-          onExit={() => setSelecting(false)}
-        />
-      )}
+      <Toolbar view={view} filters={filters} folders={folders.data} total={list.total} scanning={jobs.scanning} onChange={changeFilters} />
       {folders.error && (
         <Notice text={`폴더 목록을 불러오지 못했습니다: ${folders.error.message}`} action="다시 시도" onAction={() => void folders.refetch()} />
       )}
@@ -110,27 +99,55 @@ export function LibraryPage() {
         <Notice key={id} text={text} action="닫기" onAction={() => setDismissed((ids) => [...ids, id])} />
       ))}
       <div className={`split${openId !== null ? ' with-detail' : ''}${list.isStale ? ' stale' : ''}`}>
-        {overview ? (
-          <GroupGrid query={listQuery} size={view.size} onOpen={(groupId) => changeFilters({ groupId })} />
-        ) : list.total ? (
-          <VideoGrid
-            ref={grid}
-            size={view.size}
-            total={list.total}
-            itemAt={list.itemAt}
-            activeIndex={activeIndex}
-            openId={openId}
-            selected={selected}
-            onActive={setActiveIndex}
-            onOpen={open}
-            onSelect={onSelect}
-            onPages={setPages}
-          />
-        ) : list.total === 0 ? (
-          <Empty filters={filters} folders={folders.data} scanning={jobs.scanning} onReset={() => changeFilters({ search: '', folderId: null, groupId: null, personId: null, status: null })} />
-        ) : (
-          !list.error && <p className="empty hint">영상 목록을 불러오는 중입니다.</p>
-        )}
+        <div className="list-column">
+          {overview ? (
+            <GroupGrid query={listQuery} size={view.size} onOpen={(groupId) => changeFilters({ groupId })} />
+          ) : list.total ? (
+            <VideoGrid
+              ref={grid}
+              size={view.size}
+              total={list.total}
+              itemAt={list.itemAt}
+              activeIndex={activeIndex}
+              openId={openId}
+              selected={selected}
+              onActive={setActiveIndex}
+              onOpen={open}
+              onSelect={onSelect}
+              onPages={setPages}
+            />
+          ) : list.total === 0 ? (
+            <Empty filters={filters} folders={folders.data} scanning={jobs.scanning} onReset={() => changeFilters({ search: '', ...NO_PANEL_FILTERS })} />
+          ) : (
+            !list.error && <p className="empty hint">영상 목록을 불러오는 중입니다.</p>
+          )}
+
+          {/* 조건을 바꿔도 고른 영상이 남으므로 목록이 비었거나 그룹 목록을 볼 때도 보여준다. */}
+          <div className="action-area">
+            {notice && (
+              <div>
+                <p role="status">{notice}</p>
+                <button className="end" onClick={() => setNotice(null)}>닫기</button>
+              </div>
+            )}
+            {selected.size > 0 && (
+              <SelectionBar
+                selected={selected}
+                total={list.total}
+                loading={addRange.isPending || list.isStale}
+                error={addRange.error}
+                groupId={targetGroup}
+                onGroup={setTargetGroup}
+                onSelectAll={() => list.total && addRange.mutate({ from: 0, to: list.total - 1 })}
+                onClear={clearSelection}
+                onDone={(text) => {
+                  clearSelection();
+                  setNotice(text);
+                }}
+              />
+            )}
+          </div>
+        </div>
         {openId !== null && <DetailPanel id={openId} initial={initial} onClose={close} />}
       </div>
     </div>

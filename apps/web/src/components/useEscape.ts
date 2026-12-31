@@ -5,7 +5,7 @@ export function useEscape(run: () => void) {
   const onEscape = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
     // 모달은 자체 cancel 이벤트로 닫는다.
-    if (event.target instanceof HTMLElement && event.target.closest('input:not([type=checkbox]), select, dialog:modal')) return;
+    if (event.target instanceof HTMLElement && event.target.closest('input:not([type=checkbox], [type=range]), select, dialog:modal')) return;
     run();
   });
   useEffect(() => {

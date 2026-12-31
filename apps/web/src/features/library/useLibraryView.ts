@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import type { ThumbSize } from './layout.ts';
+import { parseThumbSize } from './layout.ts';
 
 interface LibraryView {
   grouped: boolean;
-  size: ThumbSize;
+  /** 카드의 최소 너비(px) */
+  size: number;
 }
 
 const KEY = 'tvm.library.view';
@@ -11,12 +12,9 @@ const KEY = 'tvm.library.view';
 function loadView(): LibraryView {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-    return {
-      grouped: saved.grouped === true,
-      size: saved.size === 'small' || saved.size === 'large' ? saved.size : 'medium',
-    };
+    return { grouped: saved.grouped === true, size: parseThumbSize(saved.size) };
   } catch {
-    return { grouped: false, size: 'medium' };
+    return { grouped: false, size: parseThumbSize(undefined) };
   }
 }
 

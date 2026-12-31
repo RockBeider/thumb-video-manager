@@ -12,6 +12,23 @@ export interface Filters {
 
 export const DEFAULT_FILTERS: Filters = { search: '', folderId: null, groupId: null, personId: null, status: null, sort: 'addedAt', order: 'desc' };
 
+/** 필터 칸에서 고르는 조건. 검색어는 검색란에 그대로 보이므로 넣지 않는다. */
+const PANEL_KEYS = ['folderId', 'groupId', 'personId', 'status'] as const;
+export const NO_PANEL_FILTERS = { folderId: null, groupId: null, personId: null, status: null };
+
+export const STATUS_LABELS: Record<VideoStatus, string> = { ok: '정상', error: '읽기 실패', missing: '사라진 영상' };
+
+export const SORT_OPTIONS: { sort: VideoSort; order: Filters['order']; label: string }[] = [
+  { sort: 'addedAt', order: 'desc', label: '최근 추가한 순' },
+  { sort: 'addedAt', order: 'asc', label: '오래전 추가한 순' },
+  { sort: 'fileName', order: 'asc', label: '파일 이름순' },
+  { sort: 'fileName', order: 'desc', label: '파일 이름 역순' },
+  { sort: 'sizeBytes', order: 'desc', label: '용량 큰 순' },
+  { sort: 'sizeBytes', order: 'asc', label: '용량 작은 순' },
+  { sort: 'durationSec', order: 'desc', label: '길이 긴 순' },
+  { sort: 'durationSec', order: 'asc', label: '길이 짧은 순' },
+];
+
 const STATUSES: readonly VideoStatus[] = ['ok', 'error', 'missing'];
 const SORTS: readonly VideoSort[] = ['addedAt', 'fileName', 'sizeBytes', 'durationSec'];
 
@@ -53,8 +70,10 @@ export function withVideo(params: URLSearchParams, id: number | null): URLSearch
   return next;
 }
 
-export const isFiltered = ({ search, folderId, groupId, personId, status }: Filters): boolean =>
-  search !== '' || folderId !== null || groupId !== null || personId !== null || status !== null;
+/** 필터 칸에서 적용한 조건의 이름 */
+export const panelFilters = (filters: Filters) => PANEL_KEYS.filter((key) => filters[key] !== null);
+
+export const isFiltered = (filters: Filters): boolean => filters.search !== '' || panelFilters(filters).length > 0;
 
 export function toListQuery({ search, folderId, groupId, personId, status, sort, order }: Filters): VideoListQuery {
   return {

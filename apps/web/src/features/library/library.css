@@ -18,38 +18,32 @@
 .library button.primary { background: var(--accent); color: var(--surface); border-color: var(--accent); }
 .library button:hover:enabled { border-color: var(--accent); }
 
-.library .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.library .toolbar input { flex: 1 1 144px; min-width: 0; }
-.library .toolbar select { max-width: clamp(130px, 10vw, 240px); text-overflow: ellipsis; }
-.library .toolbar :is(button, select) { padding-inline: 8px; white-space: nowrap; }
-.library .sort { display: flex; gap: 4px; }
-.library .view-options, .library .view-options label, .library .view-options [role=group] {
-  display: flex; align-items: center; gap: 6px; white-space: nowrap;
-}
-.library .view-options { flex-wrap: wrap; }
-.library .view-options label { color: var(--muted); }
 .library .total { color: var(--muted); font-variant-numeric: tabular-nums; }
+.library .toolbar, .library .view-options, .library .view-options label, .library .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.library .toolbar > input { flex: 0 1 320px; min-width: 0; }
+.library .toolbar :is(button, select) { white-space: nowrap; }
+.library .toolbar [aria-expanded='true'] { border-color: var(--accent); color: var(--accent); }
+.library .view-options { gap: 8px 16px; margin-left: auto; }
+.library .view-options label { color: var(--muted); }
+.library .view-options input { width: 130px; padding: 0; accent-color: var(--accent); }
+.library .segments { display: flex; }
+.library .segments button { border-radius: var(--radius) 0 0 var(--radius); }
+.library .segments button + button { margin-left: -1px; border-radius: 0 var(--radius) var(--radius) 0; }
+.library .segments button[aria-pressed='true'] { position: relative; border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 
-.library :is(.toolbar, .page-head) button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
-@media (min-width: 1500px) {
-  .library .view-options { border-inline: 1px solid var(--border); padding-inline: 10px; }
-}
-@media (min-width: 1200px) and (max-width: 1699px) {
-  .library .toolbar { gap: 5px; }
-  .library .toolbar :is(button, select) { padding-inline: 5px; }
-  .library .toolbar input { flex-basis: 96px; }
-  /* 좁으면 선택란부터 줄여 한 줄을 지킨다. */
-  .library .toolbar > select { flex: 1 1 86px; min-width: 0; max-width: 124px; }
-}
+.library .filter-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; padding: 14px 16px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.library .filter-panel label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; color: var(--muted); }
+/* 분석한 인물이 없으면 인물 선택란이 나오지 않는다. */
+.library .filter-panel label:not(:has(select)) { display: none; }
+.library .filter-panel select { color: var(--text); text-overflow: ellipsis; }
+.library .chips button { font-size: 13px; }
+.library .chips .chip { display: flex; gap: 6px; max-width: min(360px, 100%); padding: 3px 12px; border-color: transparent; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.library .chips .chip span { overflow: hidden; text-overflow: ellipsis; }
+.library .chips .plain { padding-inline: 4px; border-color: transparent; background: none; color: var(--accent); }
 
-/* 목록을 내려도 고른 수와 동작이 보이도록 상단 메뉴 아래에 고정한다. */
-.library .selection-bar { position: sticky; top: var(--topbar); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); }
-.library .selection-bar .total { color: var(--text); min-width: 72px; }
-.library .selection-bar .divider { align-self: stretch; border-left: 1px solid var(--border); }
-.library .selection-bar select { max-width: 240px; }
-.library .selection-bar .end { margin-left: auto; }
-.library .selection-bar p { flex-basis: 100%; font-size: 13px; }
-.library .selection-bar a { color: var(--accent); }
+/* 선택 막대가 아래에 붙으려면 격자가 아니어야 한다. */
+.library .list-column { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.library .selection-bar select { max-width: 200px; }
 
 .library .notice { display: flex; align-items: center; gap: 12px; padding: 8px 12px; color: var(--danger); background: var(--surface); border: 1px solid var(--danger); border-radius: var(--radius); }
 .library .notice span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -61,13 +55,22 @@
 .library .grid { position: relative; }
 .library .stale .grid { opacity: 0.6; }
 .library .card { position: absolute; top: 0; left: 0; cursor: pointer; border-radius: var(--radius); }
-.library .card[aria-selected='true'] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.library .card:is([aria-selected='true'], [aria-current]) { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* 고르는 중에는 상세로 열어 둔 카드가 고른 카드처럼 보이지 않게 한다. */
+.library .selecting .card[aria-current]:not([aria-selected='true']) { outline-color: var(--muted); }
 /* 열려 있는 카드와 초점이 있는 카드를 구분한다. */
 .library .card:focus-visible { outline: 3px solid var(--text); outline-offset: 1px; }
 .library .selecting { user-select: none; }
-.library .card-check { position: absolute; top: 6px; left: 6px; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid #fff; border-radius: 4px; background: rgb(0 0 0 / 0.55); pointer-events: none; }
-.library .card[aria-selected='true'] .card-check { background: var(--accent); }
-.library .card[aria-selected='true'] .card-check::after { content: ''; width: 6px; height: 11px; margin-top: -3px; border: solid var(--surface); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+/* 체크박스는 카드에 마우스나 초점을 두거나 하나라도 고르면 보인다. 누르는 영역은 상자보다 넓다. */
+.library .card-check { position: absolute; top: 0; left: 0; z-index: 1; display: grid; place-items: center; width: 36px; height: 36px; opacity: 0; }
+.library .card-check::before, .library .card-check::after { content: ''; grid-area: 1 / 1; }
+.library .card-check::before { width: 20px; height: 20px; border: 1px solid var(--muted); border-radius: 3px; background: var(--surface); }
+.library :is(.card:hover, .card:focus-visible, .selecting) .card-check { opacity: 1; }
+@media (hover: none) {
+  .library .card-check { opacity: 1; }
+}
+.library .card[aria-selected='true'] .card-check::before { border-color: var(--accent); background: var(--accent); }
+.library .card[aria-selected='true'] .card-check::after { width: 6px; height: 11px; margin-top: -3px; border: solid var(--surface); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 /* 높이는 layout.ts의 TEXT_HEIGHT와 같아야 한다. */
 .library .card-text { height: 52px; padding: 5px 4px 0; line-height: 21px; }
 .library .card-name, .library .card-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -110,8 +113,7 @@
   .library .detail { position: fixed; inset: 0; width: 100%; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
 }
 @media (max-width: 520px) {
-  .library .toolbar input { flex-basis: 100%; }
-  .library .toolbar > select { flex: 1 1 40%; min-width: 0; max-width: none; }
+  .library .toolbar > input { flex-basis: 100%; }
 }
 
 .library .detail > .preview { scroll-margin-top: 60px; }

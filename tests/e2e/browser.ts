@@ -168,11 +168,18 @@ export async function launchBrowser(workDir: string) {
     async hover(target: Target, xRatio?: number) {
       await mouse('mouseMoved', await pointOf(target, xRatio));
     },
-    async click(target: Target) {
+    async click(target: Target, { shift = false } = {}) {
       const point = await pointOf(target);
+      const extra = { button: 'left', clickCount: 1, modifiers: shift ? 8 : 0 };
       await mouse('mouseMoved', point);
-      await mouse('mousePressed', point, { button: 'left', clickCount: 1 });
-      await mouse('mouseReleased', point, { button: 'left', clickCount: 1 });
+      await mouse('mousePressed', point, extra);
+      await mouse('mouseReleased', point, extra);
+    },
+    /** 초점이 있는 요소에서 키를 누른다. text는 글자가 나오는 키에만 준다. */
+    async press(key: string, text?: string) {
+      const code = { Escape: 27, Enter: 13, ' ': 32, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }[key];
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', key, windowsVirtualKeyCode: code, ...(text && { text }) });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key, windowsVirtualKeyCode: code });
     },
     /** 입력란의 내용을 지우고 새로 입력한다. */
     async fill(target: Target, text: string) {

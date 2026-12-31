@@ -65,6 +65,23 @@ test('그룹에 폴더와 영상을 지정하고, 일부를 제외하고, 그룹
       ),
     );
 
+  /** 카드의 체크박스를 누른다. */
+  const pick = async (name: string) => {
+    const index = await browser.waitFor(`카드 ${name}`, () =>
+      browser.evaluate((text: string) => [...document.querySelectorAll<HTMLElement>('.card')].find((card) => card.querySelector('.card-name')?.textContent === text)?.dataset.index, name),
+    );
+    await browser.click({ css: `.card[data-index="${index}"] .card-check` });
+  };
+  /** React가 알아차리도록 원래 setter로 슬라이더의 값을 바꾼다. */
+  const resize = async (size: number) => {
+    await browser.find({ css: '.view-options input' });
+    await browser.evaluate((value: string) => {
+      const slider = document.querySelector<HTMLInputElement>('.view-options input')!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(slider, value);
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+    }, String(size));
+  };
+
   const step = async (name: string, run: () => Promise<void>) => {
     let failure: unknown;
     await t.test(name, async () => {
@@ -100,40 +117,42 @@ test('그룹에 폴더와 영상을 지정하고, 일부를 제외하고, 그룹
   });
 
   await step('보기 설정을 기억하고 검색 결과에 맞춰 그룹별 개수와 대표 영상을 보여준다', async () => {
-    await choose('.view-options select', '크게');
-    await browser.click({ css: '.view-options button', text: '그룹별 보기' });
+    await resize(320);
+    await browser.click({ css: '.view-options button', text: '그룹별' });
     await browser.find({ css: '.group-card:has(img)', text: '영상 3개' });
     await browser.find({ css: '.group-card', text: '영상 0개' });
     await browser.goto(server.url);
     await browser.find({ css: '.group-card:has(img)', text: '영상 2개' });
-    assert.equal(await browser.evaluate(() => document.querySelector<HTMLSelectElement>('.view-options select')?.value), 'large');
+    assert.equal(await browser.evaluate(() => document.querySelector<HTMLInputElement>('.view-options input')?.value), '320');
     await browser.fill({ css: '.toolbar input' }, 'hill');
     await browser.find({ css: '.group-card:has(img)', text: '영상 1개' });
     await browser.click({ css: '.group-card', text: '여행' });
     await cards('hill.mp4');
     assert.equal(await browser.evaluate(() => {
-      const controls = document.querySelectorAll('.toolbar input, .toolbar select, .toolbar button, .toolbar .total');
+      const controls = document.querySelectorAll('.toolbar input, .toolbar select, .toolbar button');
       const centers = [...controls].map((el) => {
         const rect = el.getBoundingClientRect();
         return rect.top + rect.height / 2;
       });
       return Math.max(...centers) - Math.min(...centers) < 2;
-    }), true, '그룹 안에서도 검색부터 스캔까지 한 줄로 정렬한다');
-    await browser.click({ css: '.view-options button', text: '그룹 목록으로' });
+    }), true, '그룹 안에서도 도구 막대는 한 줄이다');
+    await browser.find({ css: '.chips .chip', text: '여행' });
+    await browser.click({ css: '.chips button', text: '그룹 목록으로' });
     await browser.fill({ css: '.toolbar input' }, '');
     await browser.find({ css: '.group-card', text: '영상 3개' });
-    await choose('.sort select', '파일 이름');
+    await choose('.toolbar select[aria-label="정렬"]', '파일 이름순');
     await browser.click({ css: '.group-card', text: '그룹 없음' });
     await cards('talk.mp4', 'beach-copy.mp4', 'loose.mp4');
     assert.equal(await browser.evaluate(() => document.querySelector('.card-name')?.textContent), 'beach-copy.mp4');
-    await browser.click({ css: '.page-head button', text: '선택' });
-    await browser.click({ css: '.card', text: 'talk.mp4' });
-    await browser.click({ css: '.view-options button', text: '그룹 목록으로' });
+    await pick('talk.mp4');
+    await browser.click({ css: '.chips button', text: '그룹 목록으로' });
+    await browser.find({ css: '.group-overview' });
     await browser.click({ css: '.group-card', text: '여행' });
     await cards('beach.mp4', 'hill.mp4');
     await browser.find({ css: '.selection-bar strong', text: '1개 선택' });
-    await browser.click({ css: '.selection-bar button', text: '선택 끝내기' });
-    await browser.click({ css: '.view-options button', text: '영상별 보기' });
+    await browser.click({ css: '.selection-bar button', text: '선택 해제' });
+    await browser.waitFor('사라진 선택 막대', () => browser.evaluate(() => !document.querySelector('.selection-bar')));
+    await browser.click({ css: '.view-options button', text: '영상별' });
     await cards('beach.mp4', 'hill.mp4');
   });
 
@@ -147,9 +166,10 @@ test('그룹에 폴더와 영상을 지정하고, 일부를 제외하고, 그룹
   });
 
   await step('그룹 없는 영상을 골라 한꺼번에 넣고 뺀다', async () => {
-    await choose('.toolbar select[aria-label="그룹"]', '그룹 없음');
+    await browser.click({ css: '.toolbar button', text: '필터 1' });
+    await choose('.filter-panel select[aria-label="그룹"]', '그룹 없음');
     await cards('hill.mp4', 'talk.mp4', 'beach-copy.mp4', 'loose.mp4');
-    await browser.click({ css: '.page-head button', text: '선택' });
+    await pick('talk.mp4');
     await browser.click({ css: '.selection-bar button', text: '모두 선택' });
     await browser.find({ css: '.selection-bar strong', text: '4개 선택' });
     for (const name of ['hill.mp4', 'loose.mp4']) await browser.click({ css: '.card', text: name });
@@ -158,15 +178,53 @@ test('그룹에 폴더와 영상을 지정하고, 일부를 제외하고, 그룹
 
     await choose('.selection-bar select', '회사');
     await browser.click({ css: '.selection-bar button', text: '그룹에 넣기' });
-    await browser.find({ css: '.selection-bar [role=status]', text: "2개 영상을 '회사' 그룹에 넣었습니다." });
+    await browser.find({ css: '.action-area [role=status]', text: "2개 영상을 '회사' 그룹에 넣었습니다." });
+    assert.equal(await browser.evaluate(() => document.querySelector('.selection-bar')), null, '동작을 마치면 선택이 풀린다');
     await cards('hill.mp4', 'loose.mp4');
 
-    await choose('.toolbar select[aria-label="그룹"]', '회사');
+    await choose('.filter-panel select[aria-label="그룹"]', '회사');
     await cards('talk.mp4', 'beach-copy.mp4');
-    await browser.click({ css: '.card', text: 'talk.mp4' });
+    await pick('talk.mp4');
+    assert.equal(await browser.evaluate(() => document.querySelector<HTMLSelectElement>('.selection-bar select')?.selectedOptions[0]?.text), '회사', '고른 그룹을 기억한다');
     await browser.click({ css: '.selection-bar button', text: '그룹에서 빼기' });
     await cards('beach-copy.mp4');
-    await browser.click({ css: '.selection-bar button', text: '선택 끝내기' });
+  });
+
+  await step('적용한 필터를 하나씩 또는 한꺼번에 지운다', async () => {
+    await choose('.filter-panel select[aria-label="상태"]', '정상');
+    await choose('.filter-panel select[aria-label="폴더"]', videosDir);
+    await browser.find({ css: '.toolbar button', text: '필터 3' });
+    await browser.click({ css: '.chips .chip', text: '회사' });
+    await cards('beach.mp4', 'hill.mp4', 'talk.mp4', 'beach-copy.mp4', 'loose.mp4');
+    await browser.find({ css: '.toolbar button', text: '필터 2' });
+    await browser.click({ css: '.chips button', text: '필터 모두 지우기' });
+    await browser.waitFor('사라진 필터 표시', () => browser.evaluate(() => !document.querySelector('.chips') && !location.search.includes('folderId')));
+    await browser.click({ css: '.toolbar button', text: '필터' });
+    await browser.waitFor('접힌 필터 칸', () => browser.evaluate(() => !document.querySelector('.filter-panel')));
+  });
+
+  await step('Shift와 키보드로 고르고 Esc로 푼다', async () => {
+    // 파일 이름순: beach, beach-copy, hill, loose, talk
+    const picked = (count: number) => browser.find({ css: '.selection-bar strong', text: `영상 ${count}개 선택` });
+    const names = await browser.evaluate(() => [...document.querySelectorAll('.card-name')].map((el) => el.textContent));
+    await pick(names[0]!);
+    await browser.click({ css: '.card', text: names[3]! }, { shift: true });
+    await picked(4);
+    await browser.press('ArrowRight');
+    await browser.press(' ', ' ');
+    await picked(5);
+    await browser.press('Escape');
+    await browser.waitFor('풀린 선택', () => browser.evaluate(() => !document.querySelector('.selection-bar')));
+    // 하나도 고르지 않았으면 Enter로 상세를 열고, 상세를 둔 채로 고를 수 있다.
+    await browser.press('Enter');
+    await browser.find({ css: '.detail h2', text: names[4]! });
+    await pick(names[1]!);
+    await picked(1);
+    await browser.find({ css: '.detail h2', text: names[4]! });
+    await browser.press('Escape');
+    await browser.waitFor('풀린 선택', () => browser.evaluate(() => !document.querySelector('.selection-bar') && !!document.querySelector('.detail')));
+    await browser.press('Escape');
+    await browser.waitFor('닫힌 상세', () => browser.evaluate(() => !document.querySelector('.detail')));
   });
 
   await step('중복 화면을 그룹으로 거르면 그룹 밖 영상을 표시한다', async () => {

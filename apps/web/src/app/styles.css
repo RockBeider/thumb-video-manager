@@ -7,6 +7,8 @@
   --text: light-dark(#1b1f23, #e8eaed);
   --muted: light-dark(#5c6670, #9aa4ae);
   --accent: light-dark(#0b6e69, #4fc3bb);
+  /* 강조색 글자를 올리는 옅은 바탕 */
+  --accent-soft: light-dark(#e3f1ef, #1d3836);
   --danger: light-dark(#b3261e, #ff8a80);
   /* 화면 아래에 떠 있는 선택 막대 */
   --float: light-dark(#1b1f23, #e8eaed);
@@ -36,6 +38,21 @@ main { padding: 20px 24px 40px; }
 @media (max-width: 900px) {
   .split.with-detail { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 고른 항목의 동작과 그 결과. 목록을 내려도 보이도록 화면 아래에 띄운다. 감싸는 요소가 격자면 붙지 않는다.
+   화면별 버튼 규칙보다 우선하도록 선택자를 구체적으로 적는다. */
+:root main .action-area { position: sticky; bottom: 20px; z-index: 5; display: grid; justify-items: center; gap: 8px; pointer-events: none; }
+:root main .action-area > * { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; margin: 0; padding: 8px 8px 8px 16px; border: 0; border-radius: 10px; background: var(--float); color: var(--on-float); box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); pointer-events: auto; }
+:root main .action-area > .error { padding-right: 16px; background: var(--surface); color: var(--danger); }
+:root main .action-area p { margin: 0; }
+:root main .action-area strong { margin-right: 4px; font-variant-numeric: tabular-nums; }
+:root main .action-area a { color: inherit; }
+:root main .action-area :is(button, select) { border-color: transparent; background: color-mix(in srgb, var(--on-float) 16%, transparent); color: inherit; white-space: nowrap; }
+:root main .action-area option { background: var(--surface); color: var(--text); }
+:root main .action-area button:hover:enabled { border-color: var(--on-float); }
+:root main .action-area .end { margin-left: auto; background: none; }
+:root main .action-area .hint { flex-basis: 100%; color: inherit; font-size: 13px; }
+
 button, input, select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 5px 10px; }
 button { cursor: pointer; }
 button:disabled { opacity: 0.5; cursor: default; }

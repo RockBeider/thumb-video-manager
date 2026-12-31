@@ -5,11 +5,11 @@ import type { GroupFilter, VideoListQuery } from '@tvm/shared';
 import { api } from '../../api/client.ts';
 import { queryKeys } from '../../api/queries.ts';
 import { VideoThumb } from '../../components/VideoThumb.tsx';
-import { minCardWidth, type ThumbSize } from './layout.ts';
+import { minCardWidth } from './layout.ts';
 
 interface Props {
   query: VideoListQuery;
-  size: ThumbSize;
+  size: number;
   onOpen: (groupId: GroupFilter) => void;
 }
 

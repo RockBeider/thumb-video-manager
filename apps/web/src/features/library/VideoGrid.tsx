@@ -3,12 +3,12 @@ import { defaultRangeExtractor, useWindowVirtualizer } from '@tanstack/react-vir
 import type { VideoItem } from '@tvm/shared';
 import { formatBytes } from '../../components/format.ts';
 import { VideoThumb } from '../../components/VideoThumb.tsx';
-import { GAP, gridLayout, moveIndex, pagesForRows, readableError, type ThumbSize } from './layout.ts';
+import { GAP, gridLayout, moveIndex, pagesForRows, readableError } from './layout.ts';
 
 /** 위에 고정된 상단 메뉴에 카드가 가리지 않도록 비워 두는 높이 */
 const TOPBAR_SPACE = 64;
-/** 고르는 중에는 선택 막대도 상단에 고정된다. */
-const SELECTION_SPACE = 160;
+/** 고르는 중에는 화면 아래에 선택 막대가 뜬다. */
+const SELECTION_SPACE = 88;
 /** 스크롤 막대를 끌어 지나치는 페이지는 요청하지 않도록 잠시 기다린다. */
 const PAGE_DELAY_MS = 80;
 
@@ -17,14 +17,14 @@ export interface GridHandle {
 }
 
 interface Props {
-  size: ThumbSize;
+  size: number;
   ref: Ref<GridHandle>;
   total: number;
   itemAt: (index: number) => VideoItem | undefined;
   activeIndex: number;
   openId: number | null;
-  /** 여러 영상을 고르는 중이면 고른 영상 번호, 아니면 null */
-  selected: ReadonlySet<number> | null;
+  /** 고른 영상 번호. 하나라도 있으면 카드를 눌러도 고른다. */
+  selected: ReadonlySet<number>;
   onActive: (index: number) => void;
   onOpen: (id: number) => void;
   onSelect: (index: number, id: number, range: boolean) => void;
@@ -35,7 +35,8 @@ export function VideoGrid({ ref, size, total, itemAt, activeIndex, openId, selec
   const root = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ width: 0, top: 0 });
   const { columns, cardWidth, rowHeight } = gridLayout(box.width, size);
-  const topSpace = selected ? SELECTION_SPACE : TOPBAR_SPACE;
+  const selecting = selected.size > 0;
+  const bottomSpace = selecting ? SELECTION_SPACE : GAP;
   const rowCount = Math.ceil(total / columns);
   const active = Math.min(activeIndex, total - 1);
   const activeRow = Math.floor(active / columns);
@@ -59,8 +60,8 @@ export function VideoGrid({ ref, size, total, itemAt, activeIndex, openId, selec
     estimateSize: () => rowHeight,
     overscan: 2,
     scrollMargin: box.top,
-    scrollPaddingStart: topSpace,
-    scrollPaddingEnd: GAP,
+    scrollPaddingStart: TOPBAR_SPACE,
+    scrollPaddingEnd: bottomSpace,
     // 초점이 있는 카드는 화면 밖으로 밀려나도 남겨 둔다. 사라지면 키보드 위치를 잃는다.
     rangeExtractor: (range) => [...new Set([...defaultRangeExtractor(range), activeRow])].filter((row) => row < rowCount).sort((a, b) => a - b),
   });
@@ -115,12 +116,12 @@ export function VideoGrid({ ref, size, total, itemAt, activeIndex, openId, selec
       event.preventDefault();
       const video = itemAt(active);
       if (video && !event.repeat) {
-        if (selected) onSelect(active, video.id, event.shiftKey);
+        if (selecting || event.key === ' ') onSelect(active, video.id, event.shiftKey);
         else onOpen(video.id);
       }
       return;
     }
-    const pageRows = Math.max(1, Math.floor((window.innerHeight - topSpace) / rowHeight));
+    const pageRows = Math.max(1, Math.floor((window.innerHeight - TOPBAR_SPACE - bottomSpace) / rowHeight));
     const next = moveIndex(event.key, active, { columns, count: total, pageRows });
     if (next === null) return;
     event.preventDefault();
@@ -130,9 +131,9 @@ export function VideoGrid({ ref, size, total, itemAt, activeIndex, openId, selec
   return (
     <div
       ref={root}
-      className={`grid${selected ? ' selecting' : ''}`}
+      className={`grid${selecting ? ' selecting' : ''}`}
       role="listbox"
-      aria-multiselectable={selected !== null}
+      aria-multiselectable
       aria-label="영상 목록"
       style={{ height: Math.max(0, rowCount * rowHeight - GAP) }}
       onKeyDown={onKeyDown}
@@ -154,7 +155,8 @@ export function VideoGrid({ ref, size, total, itemAt, activeIndex, openId, selec
                 video={video}
                 tabbable={index === active}
                 open={video !== undefined && video.id === openId}
-                selected={selected && video ? selected.has(video.id) : null}
+                selected={video !== undefined && selected.has(video.id)}
+                selecting={selecting}
                 onActive={onActive}
                 onOpen={onOpen}
                 onSelect={onSelect}
@@ -175,14 +177,14 @@ interface CardProps {
   video: VideoItem | undefined;
   tabbable: boolean;
   open: boolean;
-  /** 고르는 중이 아니면 null */
-  selected: boolean | null;
+  selected: boolean;
+  selecting: boolean;
   onActive: (index: number) => void;
   onOpen: (id: number) => void;
   onSelect: Props['onSelect'];
 }
 
-const Card = memo(function Card({ index, total, width, x, y, video, tabbable, open, selected, onActive, onOpen, onSelect }: CardProps) {
+const Card = memo(function Card({ index, total, width, x, y, video, tabbable, open, selected, selecting, onActive, onOpen, onSelect }: CardProps) {
   const problem = video && problemOf(video);
   return (
     <div
@@ -193,16 +195,29 @@ const Card = memo(function Card({ index, total, width, x, y, video, tabbable, op
       style={{ width, transform: `translate(${x}px, ${y}px)` }}
       data-index={index}
       tabIndex={tabbable ? 0 : -1}
-      aria-selected={selected ?? open}
+      aria-selected={selected}
+      aria-current={open || undefined}
       aria-busy={!video}
       onFocus={() => onActive(index)}
       onClick={(event) => {
         if (!video) return;
-        if (selected === null) onOpen(video.id);
-        else onSelect(index, video.id, event.shiftKey);
+        // 탐색기처럼 Ctrl이나 Shift를 누른 채 눌러도 고르기 시작한다.
+        if (selecting || event.shiftKey || event.ctrlKey || event.metaKey) onSelect(index, video.id, event.shiftKey);
+        else onOpen(video.id);
       }}
     >
-      {selected !== null && <span className="card-check" aria-hidden="true" />}
+      {/* 화면 낭독기에는 카드의 선택 상태로 알린다. 키보드로는 스페이스로 고른다. */}
+      {video && (
+        <span
+          className="card-check"
+          aria-hidden="true"
+          title="고르기 (Shift를 누르면 사이의 영상까지)"
+          onClick={(event) => {
+            event.stopPropagation();
+            onSelect(index, video.id, event.shiftKey);
+          }}
+        />
+      )}
       {video ? <VideoThumb key={video.id} video={video} /> : <div className="thumb" />}
       <div className="card-text">
         <div className="card-name" title={video?.fileName}>

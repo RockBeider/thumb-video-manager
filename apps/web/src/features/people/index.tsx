@@ -82,15 +82,17 @@ export function PeoplePage() {
   const visibleProblem = problem && !dismissed.includes(problem.id) ? problem : null;
   return (
     <div className="people">
-      <div className="row">
+      <header className="page-head">
         <h1>인물</h1>
-        <button className="primary" disabled={active !== null || analyze.isPending} onClick={() => analyze.mutate()}>
-          {active?.status === 'running' ? '인물 분석 중' : active ? '인물 분석 대기 중' : '인물 분석'}
-        </button>
-        {!!people.data?.length && (
-          <Link className="button" to="/people/suggestions">합치기 제안{totals && ` ${suggested.toLocaleString()}쌍`}</Link>
-        )}
-      </div>
+        <div className="end">
+          {!!people.data?.length && (
+            <Link className="button" to="/people/suggestions">합치기 제안{totals && ` ${suggested.toLocaleString()}쌍`}</Link>
+          )}
+          <button className="primary" disabled={active !== null || analyze.isPending} onClick={() => analyze.mutate()}>
+            {active?.status === 'running' ? '인물 분석 중' : active ? '인물 분석 대기 중' : '인물 분석'}
+          </button>
+        </div>
+      </header>
       <p className="hint">얼굴이 닮은 영상을 자동으로 묶은 결과입니다. 인물을 눌러 이름을 짓거나 잘못 묶인 영상을 옮기세요.</p>
       <ErrorMessage error={analyze.error ?? people.error ?? suggestions.error} />
       {visibleProblem && (

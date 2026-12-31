@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Job, Person, PersonTrack, VideoItem } from '@tvm/shared';
 import { mergeJobSnapshot } from '../../components/jobs.ts';
 import { filterChoices, personLabel } from '../../components/person.ts';
-import { emptiedTracks, mergeOrder, mergeQuestion, personVideos, summarizeFacesJob, visiblePeople } from './logic.ts';
+import { emptiedTracks, foldFaces, mergeOrder, mergeQuestion, personVideos, summarizeFacesJob, visiblePeople } from './logic.ts';
 
 const person = (id: number, patch: Partial<Person> = {}): Person => ({ id, name: null, confirmed: false, masked: false, videoCount: 1, faceCount: 10, cover: null, ...patch });
 const ids = (people: readonly Person[]) => people.map(({ id }) => id);
@@ -74,6 +74,24 @@ test('자동으로 찾은 영상과 직접 지정한 영상을 한 번씩 파일
     [[9, [], true], [8, [2], true], [7, [1, 3], false]],
   );
   assert.deepEqual(emptiedTracks(tracks, new Set([1, 3])).map(({ id }) => id), [2]);
+});
+
+test('인물의 영상을 추가일이나 얼굴 수가 큰 것부터 늘어놓고, 같으면 파일명순으로 둔다', () => {
+  const video = (id: number, fileName: string, addedAt: number) => ({ id, fileName, addedAt }) as VideoItem;
+  const track = (id: number, item: VideoItem, faces: number) => ({ id, video: item, faces: Array.from({ length: faces }, (_, i) => ({ id: id * 10 + i })) }) as PersonTrack;
+  const [a, b, c] = [video(1, 'a.mp4', 5), video(2, 'b.mp4', 9), video(3, 'c.mp4', 5)];
+  const detail = { tracks: [track(1, a, 1), track(2, b, 2), track(3, a, 2)], manualVideos: [c] };
+  const sorted = (sort: Parameters<typeof personVideos>[1]) => personVideos(detail, sort).map((item) => item.video.id);
+  assert.deepEqual(sorted('addedAt'), [2, 1, 3]);
+  assert.deepEqual(sorted('faceCount'), [1, 2, 3], '한 영상의 여러 등장은 합쳐서 센다');
+});
+
+test('접은 얼굴은 처음과 끝을 포함해 고르게 뽑고, 고른 얼굴과 대표 얼굴을 빠뜨리지 않는다', () => {
+  const faces = Array.from({ length: 101 }, (_, id) => ({ id }));
+  const folded = (limit: number, kept: number[] = []) => foldFaces(faces, limit, (id) => kept.includes(id)).map(({ id }) => id);
+  assert.deepEqual(folded(5), [0, 25, 50, 75, 100]);
+  assert.deepEqual(folded(5, [25, 26]), [0, 25, 26, 50, 75, 100]);
+  assert.deepEqual(foldFaces(faces.slice(0, 5), 5, () => false).length, 5);
 });
 
 test('인물 분석 작업 상태를 요약하고 오래된 스냅샷의 상태 역행을 막는다', () => {

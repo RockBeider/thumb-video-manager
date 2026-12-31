@@ -42,15 +42,27 @@ export interface PersonVideo {
   manual: boolean;
 }
 
-/** 자동으로 찾은 영상과 직접 지정한 영상을 한 번씩만 모아 파일명순으로 늘어놓는다. */
-export function personVideos({ tracks, manualVideos }: Pick<PersonDetail, 'tracks' | 'manualVideos'>): PersonVideo[] {
+export type PersonVideoSort = 'fileName' | 'addedAt' | 'faceCount';
+
+export const faceCountOf = ({ tracks }: PersonVideo): number => tracks.reduce((sum, { faces }) => sum + faces.length, 0);
+
+/** 자동으로 찾은 영상과 직접 지정한 영상을 한 번씩만 모은다. 추가일과 얼굴 수는 큰 것부터, 같으면 파일명순으로 늘어놓는다. */
+export function personVideos({ tracks, manualVideos }: Pick<PersonDetail, 'tracks' | 'manualVideos'>, sort: PersonVideoSort = 'fileName'): PersonVideo[] {
   const found = new Map(manualVideos.map((video): [number, PersonVideo] => [video.id, { video, tracks: [], manual: true }]));
   for (const track of tracks) {
     const item = found.get(track.video.id);
     if (item) item.tracks.push(track);
     else found.set(track.video.id, { video: track.video, tracks: [track], manual: false });
   }
-  return [...found.values()].sort((a, b) => names.compare(a.video.fileName, b.video.fileName) || a.video.id - b.video.id);
+  const rank = (item: PersonVideo) => (sort === 'addedAt' ? item.video.addedAt : sort === 'faceCount' ? faceCountOf(item) : 0);
+  return [...found.values()].sort((a, b) => rank(b) - rank(a) || names.compare(a.video.fileName, b.video.fileName) || a.video.id - b.video.id);
+}
+
+/** 접어 둘 때 보여줄 얼굴. 이웃한 얼굴은 거의 같으므로 고르게 뽑고, kept에 든 얼굴은 빠뜨리지 않는다. */
+export function foldFaces<T extends { id: number }>(faces: readonly T[], limit: number, kept: (id: number) => boolean): T[] {
+  if (faces.length <= limit) return [...faces];
+  const picked = new Set(Array.from({ length: limit }, (_, i) => Math.round((i * (faces.length - 1)) / (limit - 1))));
+  return faces.filter(({ id }, i) => picked.has(i) || kept(id));
 }
 
 /** 고른 얼굴을 빼면 얼굴이 하나도 남지 않는 등장. 서버가 등장을 지우므로 되돌릴 수 없다. */

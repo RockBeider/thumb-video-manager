@@ -1,65 +1,45 @@
-import { useId, useState } from 'react';
-import { Link } from 'react-router';
-import { FaceTile } from '../../components/FaceTile.tsx';
-import { formatDuration } from '../../components/format.ts';
+import type { MouseEvent } from 'react';
+import { Link, useLocation } from 'react-router';
 import { VideoThumb } from '../../components/VideoThumb.tsx';
-import type { PersonVideo } from './logic.ts';
+import { withVideo } from '../library/query.ts';
+import { faceCountOf, type PersonVideo } from './logic.ts';
 
 interface Props {
   item: PersonVideo;
-  coverId: number | undefined;
-  videoSelected: boolean;
-  selectedFaces: ReadonlySet<number>;
-  onVideo: () => void;
-  onFace: (id: number) => void;
+  open: boolean;
+  selected: boolean;
+  /** 이미 고른 영상이 있으면 카드를 눌러도 고른다. */
+  selecting: boolean;
+  onOpen: (id: number) => void;
+  onSelect: (id: number) => void;
 }
 
-/** 영상 카드 한 장. 얼굴을 펼치면 카드가 있는 줄 아래에 한 줄 전체로 나온다. */
-export function PersonVideoCard({ item: { video, tracks, manual }, coverId, videoSelected, selectedFaces, onVideo, onFace }: Props) {
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
-  const faces = tracks.flatMap((track) => track.faces).sort((a, b) => a.timeSec - b.timeSec || a.id - b.id);
-  const selected = faces.filter(({ id }) => selectedFaces.has(id)).length;
+/** 영상 카드 한 장. 누르면 같은 화면에 상세가 열리고, 체크박스로 고른다. */
+export function PersonVideoCard({ item, open, selected, selecting, onOpen, onSelect }: Props) {
+  const { search } = useLocation();
+  const { video, manual } = item;
+  const faces = faceCountOf(item);
+  // 얼굴이 없으면 옮길 것도 없다.
+  const selectable = faces > 0;
+  const onClick = (event: MouseEvent) => {
+    // 새 탭으로 여는 동작은 브라우저에 맡긴다.
+    if (event.ctrlKey || event.shiftKey || event.metaKey || event.altKey) return;
+    event.preventDefault();
+    if (selecting && selectable) onSelect(video.id);
+    else onOpen(video.id);
+  };
   return (
-    <>
-      <li className={videoSelected ? 'video-card selected' : 'video-card'}>
-        <Link to={`/?video=${video.id}`} title={video.path}>
-          <VideoThumb video={video} />
-          <span className="file">{video.fileName}</span>
-        </Link>
-        {faces.length > 0 && (
-          <label className="video-check" title="영상 고르기">
-            <input type="checkbox" aria-label={`${video.fileName} 고르기`} checked={videoSelected} onChange={onVideo} />
-          </label>
-        )}
-        <div className="row">
-          {faces.length > 0 && (
-            <button aria-expanded={open} aria-controls={open ? panelId : undefined} aria-label={`${video.fileName} 얼굴 ${faces.length.toLocaleString()}개${selected ? `, ${selected.toLocaleString()}개 선택` : ''}`} onClick={() => setOpen(!open)}>
-              얼굴 {faces.length.toLocaleString()}개{selected > 0 && ` · ${selected.toLocaleString()}개 선택`}
-            </button>
-          )}
-          {manual && <span className="hint">직접 지정</span>}
-        </div>
-      </li>
-      {open && faces.length > 0 && (
-        <li id={panelId} className="video-faces" aria-label={`${video.fileName} 얼굴`}>
-          <div className="row">
-            <strong className="file">{video.fileName}</strong>
-            <button className="end" onClick={() => setOpen(false)}>접기</button>
-          </div>
-          <div className="faces">
-            {faces.map((face) => {
-              const time = formatDuration(face.timeSec);
-              return (
-                <button key={face.id} className="face-button" aria-pressed={selectedFaces.has(face.id)} aria-label={`${time} 얼굴${face.id === coverId ? ', 대표' : ''}`} onClick={() => onFace(face.id)}>
-                  <FaceTile face={face} />
-                  <span>{time}{face.id === coverId && ' · 대표'}</span>
-                </button>
-              );
-            })}
-          </div>
-        </li>
+    <li className={`video-card${selected ? ' selected' : ''}${open ? ' open' : ''}`}>
+      <Link to={{ search: withVideo(new URLSearchParams(search), video.id).toString() }} title={video.path} aria-current={open || undefined} data-video={video.id} onClick={onClick}>
+        <VideoThumb video={video} />
+        <span className="file">{video.fileName}</span>
+        <span className="hint">{[selectable && `얼굴 ${faces.toLocaleString()}개`, manual && '직접 지정'].filter(Boolean).join(' · ')}</span>
+      </Link>
+      {selectable && (
+        <label className="video-check" title="영상 고르기">
+          <input type="checkbox" aria-label={`${video.fileName} 고르기`} checked={selected} onChange={() => onSelect(video.id)} />
+        </label>
       )}
-    </>
+    </li>
   );
 }

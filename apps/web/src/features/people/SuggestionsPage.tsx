@@ -49,10 +49,10 @@ export function SuggestionsPage() {
 
   return (
     <div className="people suggestions">
-      <div className="row">
+      <header className="page-head">
         <h1>합치기 제안</h1>
         <Link to="/people">인물 목록으로</Link>
-      </div>
+      </header>
       <p className="hint">많이 닮은 쌍부터 {SUGGESTION_COUNT}쌍씩 보여줍니다. 합치기는 되돌릴 수 없지만, 인물을 열어 영상 단위로 다시 나눌 수 있습니다.</p>
       <div className="row" role="group" aria-label="제안 종류">
         {KINDS.map(([value, label]) => (

@@ -76,13 +76,13 @@ test('자동으로 찾은 영상과 직접 지정한 영상을 한 번씩 파일
   assert.deepEqual(emptiedTracks(tracks, new Set([1, 3])).map(({ id }) => id), [2]);
 });
 
-test('인물의 영상을 추가일이나 얼굴 수가 큰 것부터 늘어놓고, 같으면 파일명순으로 둔다', () => {
-  const video = (id: number, fileName: string, addedAt: number) => ({ id, fileName, addedAt }) as VideoItem;
+test('인물의 영상을 수정일이나 얼굴 수가 큰 것부터 늘어놓고, 같으면 파일명순으로 둔다', () => {
+  const video = (id: number, fileName: string, mtimeMs: number) => ({ id, fileName, mtimeMs }) as VideoItem;
   const track = (id: number, item: VideoItem, faces: number) => ({ id, video: item, faces: Array.from({ length: faces }, (_, i) => ({ id: id * 10 + i })) }) as PersonTrack;
   const [a, b, c] = [video(1, 'a.mp4', 5), video(2, 'b.mp4', 9), video(3, 'c.mp4', 5)];
   const detail = { tracks: [track(1, a, 1), track(2, b, 2), track(3, a, 2)], manualVideos: [c] };
   const sorted = (sort: Parameters<typeof personVideos>[1]) => personVideos(detail, sort).map((item) => item.video.id);
-  assert.deepEqual(sorted('addedAt'), [2, 1, 3]);
+  assert.deepEqual(sorted('mtimeMs'), [2, 1, 3]);
   assert.deepEqual(sorted('faceCount'), [1, 2, 3], '한 영상의 여러 등장은 합쳐서 센다');
 });
 

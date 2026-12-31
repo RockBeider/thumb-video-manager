@@ -24,7 +24,7 @@ interface Selection {
 }
 const NOTHING: Selection = { kind: 'videos', ids: new Set() };
 
-const SORTS: [PersonVideoSort, string][] = [['fileName', '파일 이름순'], ['addedAt', '최근 추가한 순'], ['faceCount', '얼굴 많은 순']];
+const SORTS: [PersonVideoSort, string][] = [['fileName', '파일 이름순'], ['mtimeMs', '최근 수정한 순'], ['faceCount', '얼굴 많은 순']];
 
 /** 이 화면만 쓰는 주소 항목. 나머지는 인물 목록의 검색 조건이라 돌아갈 때 그대로 넘긴다. */
 const OWN_PARAMS = ['video', 'tab', 'videoSort'];

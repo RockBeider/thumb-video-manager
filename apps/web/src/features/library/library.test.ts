@@ -18,7 +18,7 @@ test('기본값은 주소와 요청에서 생략한다', () => {
   const params = applyFilters(new URLSearchParams('search=a&folderId=3&groupId=2&personId=4&status=ok&order=asc&video=7'), DEFAULT_FILTERS);
   assert.equal(params.toString(), 'video=7');
   assert.equal(withVideo(params, null).toString(), '');
-  assert.deepEqual(toListQuery(DEFAULT_FILTERS), { sort: 'addedAt', order: 'desc' });
+  assert.deepEqual(toListQuery(DEFAULT_FILTERS), { sort: 'mtimeMs', order: 'desc' });
 });
 
 test('한 조건만 바꾸면 나머지는 유지한다', () => {

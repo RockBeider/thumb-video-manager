@@ -123,6 +123,18 @@ test('검색어의 특수문자를 글자 그대로 찾고 페이지를 나눈�
   assert.equal((await app.inject({ url: `${API.videos}?sort=path` })).statusCode, 400);
 });
 
+test('등록한 순서와 상관없이 파일 수정일로 정렬하고, 기본은 최근 수정한 순이다', async (t) => {
+  const { deps, list, app } = await setup(t);
+  deps.db.exec(`
+    INSERT INTO folders VALUES (1, 'X:\\v', 0, NULL);
+    INSERT INTO videos (folder_id, path, file_name, size_bytes, mtime_ms, added_at) VALUES
+      (1, 'X:\\v\\1', 'new.mp4', 1, 30, 1), (1, 'X:\\v\\2', 'middle.mp4', 1, 20, 2), (1, 'X:\\v\\3', 'old.mp4', 1, 10, 3);`);
+  const names = async (query?: string) => (await list(query)).items.map((v) => v.fileName);
+  assert.deepEqual(await names(), ['new.mp4', 'middle.mp4', 'old.mp4']);
+  assert.deepEqual(await names('sort=mtimeMs&order=asc'), ['old.mp4', 'middle.mp4', 'new.mp4']);
+  assert.equal((await app.inject({ url: `${API.videos}?sort=addedAt` })).statusCode, 400);
+});
+
 test('회전된 영상은 가로세로를 바꾸고 첨부 그림은 영상으로 보지 않는다', () => {
   const meta = parseProbe({
     streams: [

@@ -17,7 +17,7 @@ const FOLDER_SELECT = `
   FROM folders f`;
 
 const SORT_COLUMNS = {
-  addedAt: 'v.added_at',
+  mtimeMs: 'v.mtime_ms',
   fileName: 'v.file_name COLLATE NOCASE',
   sizeBytes: 'v.size_bytes',
   durationSec: 'v.duration_sec',
@@ -101,7 +101,7 @@ export const registerLibrary: RegisterModule = (app, deps) => {
             excludedFrom: { type: 'integer' },
             personId: { type: 'integer' },
             status: { enum: ['ok', 'error', 'missing'] },
-            sort: { enum: Object.keys(SORT_COLUMNS), default: 'addedAt' },
+            sort: { enum: Object.keys(SORT_COLUMNS), default: 'mtimeMs' },
             order: { enum: ['asc', 'desc'], default: 'desc' },
             offset: { type: 'integer', minimum: 0, default: 0 },
             limit: { type: 'integer', minimum: 1, maximum: 500, default: 100 },
@@ -110,7 +110,7 @@ export const registerLibrary: RegisterModule = (app, deps) => {
       },
     },
     (request): VideoListResult => {
-      const { search, folderId, groupId, excludedFrom, personId, status, sort = 'addedAt', order = 'desc', offset = 0, limit = 100 } = request.query;
+      const { search, folderId, groupId, excludedFrom, personId, status, sort = 'mtimeMs', order = 'desc', offset = 0, limit = 100 } = request.query;
       const where: string[] = [];
       const params: (string | number)[] = [];
       for (const word of search?.split(/\s+/).filter(Boolean) ?? []) {

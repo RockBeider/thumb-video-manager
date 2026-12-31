@@ -42,11 +42,11 @@ export interface PersonVideo {
   manual: boolean;
 }
 
-export type PersonVideoSort = 'fileName' | 'addedAt' | 'faceCount';
+export type PersonVideoSort = 'fileName' | 'mtimeMs' | 'faceCount';
 
 export const faceCountOf = ({ tracks }: PersonVideo): number => tracks.reduce((sum, { faces }) => sum + faces.length, 0);
 
-/** 자동으로 찾은 영상과 직접 지정한 영상을 한 번씩만 모은다. 추가일과 얼굴 수는 큰 것부터, 같으면 파일명순으로 늘어놓는다. */
+/** 자동으로 찾은 영상과 직접 지정한 영상을 한 번씩만 모은다. 수정일과 얼굴 수는 큰 것부터, 같으면 파일명순으로 늘어놓는다. */
 export function personVideos({ tracks, manualVideos }: Pick<PersonDetail, 'tracks' | 'manualVideos'>, sort: PersonVideoSort = 'fileName'): PersonVideo[] {
   const found = new Map(manualVideos.map((video): [number, PersonVideo] => [video.id, { video, tracks: [], manual: true }]));
   for (const track of tracks) {
@@ -54,7 +54,7 @@ export function personVideos({ tracks, manualVideos }: Pick<PersonDetail, 'track
     if (item) item.tracks.push(track);
     else found.set(track.video.id, { video: track.video, tracks: [track], manual: false });
   }
-  const rank = (item: PersonVideo) => (sort === 'addedAt' ? item.video.addedAt : sort === 'faceCount' ? faceCountOf(item) : 0);
+  const rank = (item: PersonVideo) => (sort === 'mtimeMs' ? item.video.mtimeMs : sort === 'faceCount' ? faceCountOf(item) : 0);
   return [...found.values()].sort((a, b) => rank(b) - rank(a) || names.compare(a.video.fileName, b.video.fileName) || a.video.id - b.video.id);
 }
 

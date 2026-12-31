@@ -56,7 +56,7 @@ export interface VideoItem extends Video {
   assets: VideoAssets | null;
 }
 
-export type VideoSort = 'addedAt' | 'fileName' | 'sizeBytes' | 'durationSec';
+export type VideoSort = 'mtimeMs' | 'fileName' | 'sizeBytes' | 'durationSec';
 
 export interface VideoListQuery {
   search?: string;

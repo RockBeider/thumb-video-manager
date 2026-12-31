@@ -4,13 +4,13 @@ import type { FastifyReply } from 'fastify';
 import { API, type CoverCandidate, type VideoAssets } from '@tvm/shared';
 import type { RegisterModule } from '../../core/contracts.ts';
 import { HttpError } from '../../core/errors.ts';
+import { MAX_UPLOAD_BYTES, registerImageRoutes, requireImageBody } from '../../core/image-upload.ts';
 import { createAssetStore } from './assets.ts';
 import { coverSize, generateAssets, type GenerateOptions } from './generate.ts';
 import { encodeFrame, encodeUpload } from './images.ts';
 
 export { createFrameExtractor } from './extract.ts';
 
-const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 const idParams = { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] } as const;
 type IdParams = { Params: { id: number } };
 
@@ -93,19 +93,10 @@ export const registerMedia: RegisterModule = (app, deps) => {
     },
   );
 
-  // 이미지 본문 해석과 오류 문구가 다른 모듈의 라우트에 영향을 주지 않도록 범위를 나눈다.
-  app.register(async (scope) => {
-    scope.addContentTypeParser(['image/jpeg', 'image/png', 'image/webp'], { parseAs: 'buffer' }, (_request, body, done) => done(null, body));
-    scope.setErrorHandler((error: Error & { code?: string }) => {
-      if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') throw new HttpError(413, '이미지는 20MB까지 올릴 수 있습니다.');
-      if (error.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE') throw new HttpError(415, 'JPEG, PNG, WebP 이미지만 올릴 수 있습니다.');
-      throw error;
-    });
+  registerImageRoutes(app, (scope) => {
     scope.put<IdParams>('/api/videos/:id/cover', { schema: { params: idParams }, bodyLimit: MAX_UPLOAD_BYTES }, async (request) => {
       const { id } = requireVideo(request.params.id);
-      // JSON과 텍스트는 기본 파서가 받아들이므로 여기서 걸러낸다.
-      if (!Buffer.isBuffer(request.body)) throw new HttpError(415, 'JPEG, PNG, WebP 이미지만 올릴 수 있습니다.');
-      const image = await encodeUpload(request.body);
+      const image = await encodeUpload(requireImageBody(request.body));
       requireVideo(id);
       await assets.saveCover(id, image, 'upload', null);
       return currentAssets(id);

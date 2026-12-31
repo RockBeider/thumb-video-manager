@@ -12,6 +12,8 @@ import {
   type Group,
   type GroupFilter,
   type ImageLocation,
+  type ImagePeopleResult,
+  type ImageVideoResult,
   type Job,
   type Person,
   type PersonDetail,
@@ -37,6 +39,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   }
   return (await response.json()) as T;
 }
+
+const sendImage = <T>(method: string, url: string, image: Blob, signal?: AbortSignal) =>
+  request<T>(url, { method, body: image, headers: { 'Content-Type': image.type }, ...(signal && { signal }) });
 
 const send = <T>(method: string, url: string, body?: unknown) =>
   request<T>(url, {
@@ -77,7 +82,7 @@ export const api = {
   coverCandidates: (id: number) => request<CoverCandidate[]>(API.coverCandidates(id)),
   setCoverTime: (id: number, timeSec: number) => send<VideoAssets>('POST', API.cover(id), { timeSec }),
   uploadCover: (id: number, image: Blob) =>
-    request<VideoAssets>(API.cover(id), { method: 'PUT', body: image, headers: { 'Content-Type': image.type } }),
+    sendImage<VideoAssets>('PUT', API.cover(id), image),
 
   dedupe: () => send<Job>('POST', API.dedupe),
   duplicates: (query: { kind?: DuplicateKind; groupId?: GroupFilter; offset?: number; limit?: number } = {}) =>
@@ -100,6 +105,9 @@ export const api = {
   untagPerson: (id: number, personId: number) => send<{ ok: true }>('DELETE', API.videoPerson(id, personId)),
   setPeopleExclusions: (videoIds: number[], excluded: boolean) => send<{ changed: number }>('POST', API.peopleExclusions, { videoIds, excluded }),
   deletePeopleData: () => send<{ ok: true }>('DELETE', API.peopleData),
+
+  searchVideos: (image: Blob, signal: AbortSignal) => sendImage<ImageVideoResult>('POST', API.searchVideos, image, signal),
+  searchPeople: (image: Blob, signal: AbortSignal) => sendImage<ImagePeopleResult>('POST', API.searchPeople, image, signal),
 
   settings: () => request<Settings>(API.settings),
   updateSettings: (patch: Partial<Settings>) => send<Settings>('PATCH', API.settings, patch),

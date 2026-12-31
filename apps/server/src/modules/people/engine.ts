@@ -120,6 +120,20 @@ interface Models {
 
 export function createFaceEngine({ paths }: Pick<CoreDeps, 'paths'>, bundledModelsDir?: string): FaceEngine {
   let models: Models | null = null;
+  /** 인물 분석과 이미지로 찾기가 겹쳐도 모델을 한 번만 불러온다. */
+  let loading: Promise<Models> | null = null;
+
+  const load = async ({ signal, onMessage }: Parameters<FaceEngine['prepare']>[0]): Promise<Models> => {
+    onMessage(`얼굴 인식 모델을 준비하는 중${bundledModelsDir ? '' : ' (처음에는 약 49MB를 내려받습니다)'}`);
+    const files: Buffer[] = [];
+    for (const model of [DETECTOR, RECOGNIZER, MASK_CLASSIFIER]) {
+      files.push((bundledModelsDir && (await readModel(bundledModelsDir, model))) || (await loadModel(paths.modelsDir, model, signal)));
+    }
+    // 네이티브 모듈을 불러오지 못해도 다른 기능은 쓸 수 있게 필요할 때 불러온다.
+    const ort = await import('onnxruntime-node');
+    const [detector, recognizer, maskClassifier] = await Promise.all(files.map((file) => ort.InferenceSession.create(file, { logSeverityLevel: 3 })));
+    return { ort, detector: detector!, recognizer: recognizer!, maskClassifier: maskClassifier! };
+  };
 
   const infer = async (session: InferenceSession, input: Float32Array, shape: number[]): Promise<Outputs> => {
     const tensor = new models!.ort.Tensor('float32', input, shape);
@@ -129,17 +143,21 @@ export function createFaceEngine({ paths }: Pick<CoreDeps, 'paths'>, bundledMode
   return {
     algo: 'yunet2023mar+sface2021dec/1',
 
-    async prepare({ signal, onMessage }) {
-      if (models) return;
-      onMessage(`얼굴 인식 모델을 준비하는 중${bundledModelsDir ? '' : ' (처음에는 약 49MB를 내려받습니다)'}`);
-      const files: Buffer[] = [];
-      for (const model of [DETECTOR, RECOGNIZER, MASK_CLASSIFIER]) {
-        files.push((bundledModelsDir && (await readModel(bundledModelsDir, model))) || (await loadModel(paths.modelsDir, model, signal)));
+    async prepare(options) {
+      while (!models) {
+        if (loading) {
+          // 먼저 부른 쪽이 취소되거나 실패했으면 이어서 직접 불러온다.
+          await loading.catch(() => {});
+          options.signal.throwIfAborted();
+          continue;
+        }
+        loading = load(options);
+        try {
+          models = await loading;
+        } finally {
+          loading = null;
+        }
       }
-      // 네이티브 모듈을 불러오지 못해도 다른 기능은 쓸 수 있게 필요할 때 불러온다.
-      const ort = await import('onnxruntime-node');
-      const [detector, recognizer, maskClassifier] = await Promise.all(files.map((file) => ort.InferenceSession.create(file, { logSeverityLevel: 3 })));
-      models = { ort, detector: detector!, recognizer: recognizer!, maskClassifier: maskClassifier! };
     },
 
     async detect(frame): Promise<DetectedFace[]> {

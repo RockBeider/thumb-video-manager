@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import sharp from 'sharp';
-import { API, FACE_SHEET, type Job, type Person, type PersonDetail, type SuggestionListResult, type SystemStatus, type VideoListResult, type VideoPeople } from '@tvm/shared';
+import { API, FACE_SHEET, type ImagePeopleResult, type Job, type Person, type PersonDetail, type SuggestionListResult, type SystemStatus, type VideoListResult, type VideoPeople } from '@tvm/shared';
 import type { DetectedFace, FaceEngine, FrameExtractor } from '../../core/contracts.ts';
 import { openDb } from '../../core/db.ts';
 import { createTestApp } from '../../core/testing.ts';
@@ -90,6 +90,15 @@ async function setup(t: TestContext, names: string[], autoAnalyze = false) {
       return { job: deps.jobs.list().find((job) => job.id === id)!, seen: seen.toSorted() };
     },
     people: () => send<Person[]>('GET', API.people),
+    /** 영상 이름처럼 적은 사람들이 나온 이미지로 인물을 찾는다. */
+    async searchPeople(name: string) {
+      const index = names_.push(name) - 1;
+      const payload = await sharp({ create: { width: 4, height: 4, channels: 3, background: { r: index, g: 0, b: 0 } } }).png().toBuffer();
+      const response = await app.inject({ method: 'POST', url: API.searchPeople, payload, headers: { 'content-type': 'image/png' } });
+      assert.equal(response.statusCode, 200, response.body);
+      assert.equal(response.headers['cache-control'], 'no-store');
+      return response.json<ImagePeopleResult>();
+    },
     /** 인물마다 나온 영상 이름 */
     async groups() {
       const people = await send<Person[]>('GET', API.people);
@@ -737,4 +746,28 @@ test('스캔이 취소되면 인물 자동 분석을 등록하지 않는다', as
   await ctx.deps.jobs.idle();
   const after = ctx.deps.jobs.list().filter((job) => job.type === 'faces').length;
   assert.equal(after, before);
+});
+
+test('이미지 속 얼굴마다 닮은 인물을 찾고 아무것도 저장하지 않는다', async (t) => {
+  const ctx = await setup(t, ['1-a.mp4', '2-a+b.mp4', '3-c!.mp4']);
+  assert.deepEqual(await ctx.searchPeople('x-a'), { faces: [{ box: { x: 0, y: 0, width: 0.5, height: 0.5 }, masked: false, matches: [] }], hasPeople: false }, '분석하기 전');
+  await ctx.analyze();
+  ctx.confirm(ctx.personOf('1-a.mp4'), '가');
+  const snapshot = () => JSON.stringify(['faces', 'face_tracks', 'face_scans', 'people'].map((table) => ctx.deps.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()));
+  const before = [snapshot(), ctx.sheets()];
+
+  const { faces, hasPeople } = await ctx.searchPeople('x-a+b+z');
+  assert.equal(hasPeople, true);
+  assert.deepEqual(faces.map(({ matches }) => matches.map(({ person, likely, similarity }) => [person.id === ctx.personOf('1-a.mp4') ? '가' : person.name, likely, Math.round(similarity * 100)])), [[['가', true, 100]], [[null, true, 100]], []]);
+  assert.equal(faces[0]!.matches[0]!.person.videoCount, 2);
+
+  const masked = (await ctx.searchPeople('x-c!')).faces[0]!;
+  assert.deepEqual([masked.masked, masked.matches.length, masked.matches[0]!.likely], [true, 1, false], '마스크를 쓴 얼굴은 후보로만 보여준다');
+  // 0.5만큼 닮은 얼굴은 묶는 기준(0.6)보다 많이 낮다.
+  assert.deepEqual((await ctx.searchPeople('x-A')).faces[0]!.matches, []);
+  assert.deepEqual(await ctx.searchPeople('x-'), { faces: [], hasPeople: true });
+  assert.deepEqual([snapshot(), ctx.sheets()], before);
+
+  ctx.control.algo = 'fake/2';
+  assert.equal((await ctx.searchPeople('x-a')).hasPeople, false, '다른 방식으로 분석한 얼굴과는 비교하지 않는다');
 });

@@ -216,6 +216,49 @@ export interface VideoPeople {
   people: { person: Person; faces: FaceRef[]; manual: boolean }[];
 }
 
+// ---------- 이미지로 찾기 ----------
+/** scene: 같은 장면이 있다, duplicate: 그 영상과 같은 중복 묶음에 있다, similar: 닮았지만 확실하지 않다 */
+export type ImageMatchKind = 'scene' | 'duplicate' | 'similar';
+
+export interface ImageVideoMatch {
+  kind: ImageMatchKind;
+  video: VideoItem;
+  /** 가장 닮은 장면의 점수 0~1과 시각. 비교하지 못한 duplicate는 null */
+  similarity: number | null;
+  timeSec: number | null;
+}
+
+export interface ImageVideoResult {
+  /** scene, duplicate, similar 순서이며 같은 종류에서는 많이 닮은 순 */
+  matches: ImageVideoMatch[];
+  /** 비교한 영상 수 */
+  searched: number;
+  /** 미리보기가 없거나 원본이 바뀌어 비교하지 못한 영상 수 */
+  skipped: number;
+}
+
+export interface ImagePersonMatch {
+  person: Person;
+  similarity: number;
+  /** 같은 사람일 가능성이 높다. 마스크를 쓴 얼굴은 믿기 어려워 항상 false */
+  likely: boolean;
+}
+
+export interface ImageFace {
+  /** 이미지 크기에 대한 비율 0~1. 이미지 밖으로 조금 나갈 수 있다. */
+  box: { x: number; y: number; width: number; height: number };
+  masked: boolean;
+  /** 많이 닮은 순 */
+  matches: ImagePersonMatch[];
+}
+
+export interface ImagePeopleResult {
+  /** 왼쪽부터 */
+  faces: ImageFace[];
+  /** 비교할 인물이 하나도 없으면 false */
+  hasPeople: boolean;
+}
+
 // ---------- 작업 ----------
 export type JobType = 'scan' | 'generate' | 'dedupe' | 'faces' | 'images';
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
@@ -354,6 +397,9 @@ export const API = {
   videoPeople: (id: number) => `/api/videos/${id}/people`, // GET VideoPeople / POST PersonTag -> Person
   videoPerson: (id: number, personId: number) => `/api/videos/${id}/people/${personId}`, // DELETE 직접 지정 해제
   faceSheet: (id: number) => `/api/videos/${id}/faces`, //    GET {tile?} -> 이미지. tile을 주면 그 칸만
+
+  searchVideos: '/api/search/videos', //          POST 이미지 본문 -> ImageVideoResult. 이미지는 저장하지 않는다
+  searchPeople: '/api/search/people', //          POST 이미지 본문 -> ImagePeopleResult. 얼굴 특징값도 저장하지 않는다
 
   settings: '/api/settings', //                   GET Settings / PATCH Partial<Settings> -> Settings
   status: '/api/status', //                       GET SystemStatus

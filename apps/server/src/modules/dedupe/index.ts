@@ -1,6 +1,9 @@
 import { API, type DuplicateKind, type GroupFilter } from '@tvm/shared';
 import type { RegisterModule } from '../../core/contracts.ts';
 import { groupIdSchema } from '../../core/groups.ts';
+import { decodeUpload, MAX_UPLOAD_BYTES, registerImageRoutes, requireImageBody } from '../../core/image-upload.ts';
+import { searchVideos } from './image-search.ts';
+import { createSceneColors } from './scene-colors.ts';
 import { ignoreDuplicateGroup, listDuplicates, runDedupe } from './service.ts';
 
 export { createFrameHasher } from './phash.ts';
@@ -38,4 +41,12 @@ export const registerDedupe: RegisterModule = (app, deps) => {
       return { ok: true };
     },
   );
+
+  const colors = createSceneColors(deps);
+  registerImageRoutes(app, (scope) => {
+    scope.post(API.searchVideos, { bodyLimit: MAX_UPLOAD_BYTES }, async (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      return searchVideos(deps, colors, await decodeUpload(requireImageBody(request.body)));
+    });
+  });
 };

@@ -1,11 +1,10 @@
 import sharp from 'sharp';
 import type { SpriteInfo } from '@tvm/shared';
 import type { Frame } from '../../core/contracts.ts';
-import { HttpError } from '../../core/errors.ts';
+import { readUpload } from '../../core/image-upload.ts';
 
 export const COVER_MAX_SIZE = 1280;
 const SPRITE_COLS = 10;
-const UPLOAD_FORMATS = new Set(['jpeg', 'png', 'webp']);
 
 const raw = ({ width, height }: { width: number; height: number }) => ({ raw: { width, height, channels: 3 as const } });
 
@@ -40,18 +39,4 @@ export async function encodeSprite(frames: Frame[]): Promise<{ image: Buffer; in
 export const encodeFrame = (frame: Frame): Promise<Buffer> => sharp(frame.data, raw(frame)).jpeg({ quality: 85 }).toBuffer();
 
 /** 올린 이미지를 그대로 저장하지 않고 다시 인코딩한다. */
-export async function encodeUpload(body: Buffer): Promise<Buffer> {
-  try {
-    const image = sharp(body);
-    const { format } = await image.metadata();
-    if (!UPLOAD_FORMATS.has(format)) throw new Error(`지원하지 않는 형식: ${format}`);
-    return await image
-      .autoOrient()
-      .resize(COVER_MAX_SIZE, COVER_MAX_SIZE, { fit: 'inside', withoutEnlargement: true })
-      .flatten({ background: '#fff' })
-      .jpeg({ quality: 85 })
-      .toBuffer();
-  } catch {
-    throw new HttpError(400, '이미지를 읽을 수 없습니다. JPEG, PNG, WebP 파일인지 확인하세요.');
-  }
-}
+export const encodeUpload = (body: Buffer): Promise<Buffer> => readUpload(body, COVER_MAX_SIZE, (image) => image.jpeg({ quality: 85 }).toBuffer());

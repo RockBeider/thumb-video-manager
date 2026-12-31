@@ -2,12 +2,10 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SpriteInfo, VideoItem } from '@tvm/shared';
 import { api, spriteUrl } from '../../api/client.ts';
+import { IMAGE_TYPES, imageProblem } from '../../components/image-file.ts';
 import { tileBackground } from '../../components/sprite.ts';
 import { formatSceneTime, moveIndex, nearestTile } from './layout.ts';
 import { applyAssets, candidatesKey } from './useVideoPages.ts';
-
-const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
 interface SceneGridProps {
   label: string;
@@ -78,8 +76,8 @@ export function CoverEditor({ video, blocked }: { video: VideoItem; blocked: str
   const change = useMutation({
     mutationFn: (cover: number | File) => {
       if (typeof cover === 'number') return api.setCoverTime(video.id, cover);
-      if (!IMAGE_TYPES.includes(cover.type)) throw new Error('JPEG, PNG, WebP 이미지만 올릴 수 있습니다.');
-      if (cover.size > MAX_UPLOAD_BYTES) throw new Error('이미지는 20MB까지 올릴 수 있습니다.');
+      const problem = imageProblem(cover);
+      if (problem) throw new Error(problem);
       return api.uploadCover(video.id, cover);
     },
     onSuccess: (assets) => applyAssets(client, video.id, assets),

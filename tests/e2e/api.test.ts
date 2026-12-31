@@ -59,6 +59,9 @@ const CASES: Record<keyof typeof API, [method: 'GET' | 'POST' | 'PUT' | 'PATCH' 
   faceSheet: [['GET', API.faceSheet(NONE), null, 404]],
   setup: [['GET', API.setup, null, 200]],
   imageLocation: [['POST', API.imageLocation, { path: 'relative' }, 400]],
+  // 이미지가 아닌 본문은 얼굴 모델을 준비하기 전에 거부한다.
+  searchVideos: [['POST', API.searchVideos, {}, 415]],
+  searchPeople: [['POST', API.searchPeople, {}, 415]],
   settings: [
     ['GET', API.settings, null, 200],
     ['PATCH', API.settings, {}, 200],

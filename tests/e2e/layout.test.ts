@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { launchBrowser, type Page } from './browser.ts';
 import { startServer } from './fixtures.ts';
 
-const MENUS: [string, string][] = [['영상', '영상'], ['그룹', '그룹'], ['인물', '인물'], ['중복', '중복 영상'], ['설정', '설정']];
+const MENUS: [string, string][] = [['영상', '영상'], ['그룹', '그룹'], ['인물', '인물'], ['중복', '중복 영상'], ['이미지 찾기', '이미지 찾기'], ['설정', '설정']];
 
 test('메뉴를 옮겨도 화면 폭과 제목 위치가 같고, 작업 표시가 화면을 밀지 않는다', async (t) => {
   const release = Promise.withResolvers<void>();

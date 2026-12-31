@@ -5,8 +5,10 @@ import { API, FACE_SHEET, type PersonTag, type SuggestionKind } from '@tvm/share
 import type { AppDeps, PeopleAnalyzer, PeopleAnalyzeOptions, RegisterModule } from '../../core/contracts.ts';
 import { HttpError } from '../../core/errors.ts';
 import { groupIdSchema } from '../../core/groups.ts';
+import { decodeUpload, MAX_UPLOAD_BYTES, registerImageRoutes, requireImageBody } from '../../core/image-upload.ts';
 import { analyzePeople, type AnalyzeOptions } from './analyze.ts';
 import { excludeFaces, markDistinct, mergePeople, moveTracks, tagPerson, untagPerson, updatePerson, type PersonPatch } from './edit.ts';
+import { searchPeople } from './image-search.ts';
 import { deleteFaceData, getPerson, getVideoPeople, listPeople, listSuggestions, readPerson, setExclusions } from './service.ts';
 import { createFaceStore } from './store.ts';
 
@@ -192,5 +194,15 @@ export const registerPeople: RegisterModule = (app, deps) => {
   app.delete(API.peopleData, async () => {
     await deleteFaceData(deps);
     return { ok: true };
+  });
+
+  registerImageRoutes(app, (scope) => {
+    scope.post(API.searchPeople, { bodyLimit: MAX_UPLOAD_BYTES }, async (request, reply) => {
+      // 화면을 떠나면 모델 내려받기도 멈춘다.
+      const left = new AbortController();
+      reply.raw.once('close', () => left.abort());
+      reply.header('Cache-Control', 'no-store');
+      return searchPeople(deps, await decodeUpload(requireImageBody(request.body)), left.signal);
+    });
   });
 };

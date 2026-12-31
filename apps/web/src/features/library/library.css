@@ -23,20 +23,19 @@
 .library .toolbar select { max-width: clamp(130px, 10vw, 240px); text-overflow: ellipsis; }
 .library .toolbar :is(button, select) { padding-inline: 8px; white-space: nowrap; }
 .library .sort { display: flex; gap: 4px; }
-.library .view-options, .library .view-options label, .library .view-options [role=group], .library .toolbar-actions {
+.library .view-options, .library .view-options label, .library .view-options [role=group] {
   display: flex; align-items: center; gap: 6px; white-space: nowrap;
 }
 .library .view-options { flex-wrap: wrap; }
 .library .view-options label { color: var(--muted); }
-.library .toolbar-actions { margin-left: auto; gap: 8px; }
 .library .total { color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.library .toolbar button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.library :is(.toolbar, .page-head) button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
 @media (min-width: 1500px) {
   .library .view-options { border-inline: 1px solid var(--border); padding-inline: 10px; }
 }
 @media (min-width: 1200px) and (max-width: 1699px) {
-  .library .toolbar, .library .toolbar-actions { gap: 5px; }
+  .library .toolbar { gap: 5px; }
   .library .toolbar :is(button, select) { padding-inline: 5px; }
   .library .toolbar input { flex-basis: 96px; }
   /* 좁으면 선택란부터 줄여 한 줄을 지킨다. */
@@ -44,7 +43,7 @@
 }
 
 /* 목록을 내려도 고른 수와 동작이 보이도록 상단 메뉴 아래에 고정한다. */
-.library .selection-bar { position: sticky; top: 50px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); }
+.library .selection-bar { position: sticky; top: var(--topbar); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); }
 .library .selection-bar .total { color: var(--text); min-width: 72px; }
 .library .selection-bar .divider { align-self: stretch; border-left: 1px solid var(--border); }
 .library .selection-bar select { max-width: 240px; }
@@ -58,9 +57,6 @@
 .library .empty { display: grid; justify-items: center; gap: 12px; padding: 64px 16px; text-align: center; }
 .library .empty h2 { font-size: 17px; }
 .library .empty a { color: var(--accent); }
-
-.library .content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-.library .content.with-detail { grid-template-columns: minmax(0, 1fr) 400px; }
 
 .library .grid { position: relative; }
 .library .stale .grid { opacity: 0.6; }
@@ -79,7 +75,9 @@
 .library .card-problem .card-meta { color: var(--danger); }
 .library .card-problem .thumb img { opacity: 0.45; }
 
-.library .detail { position: sticky; inset: auto; top: 62px; width: auto; max-width: none; max-height: calc(100dvh - 78px); margin: 0; padding: 0 16px 16px; overflow-y: auto; overscroll-behavior: contain; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.library .detail { position: sticky; inset: auto; top: calc(var(--topbar) + 12px); width: auto; max-width: none; max-height: calc(100dvh - var(--topbar) - 28px); margin: 0; padding: 0 16px 16px; overflow-y: auto; overscroll-behavior: contain; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+/* 다른 화면의 목록 옆에 상세만 놓을 때. 목록 높이만큼 늘여야 따라 내려온다. */
+.library.detail-slot { display: block; align-self: stretch; }
 .library .detail > * + * { margin-top: 12px; }
 .library .detail-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: start; gap: 12px; padding: 14px 0 8px; background: var(--surface); }
 .library .detail-head h2 { flex: 1; min-width: 0; font-size: 16px; overflow-wrap: anywhere; outline: none; }
@@ -107,15 +105,13 @@
 .library dt { color: var(--muted); }
 .library dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 
-/* 기준 너비는 DetailPanel.tsx의 narrowQuery와 같아야 한다. */
+/* 기준 너비는 DetailPanel.tsx의 narrowQuery, styles.css의 .split과 같아야 한다. */
 @media (max-width: 900px) {
-  .library .content.with-detail { grid-template-columns: minmax(0, 1fr); }
   .library .detail { position: fixed; inset: 0; width: 100%; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
 }
 @media (max-width: 520px) {
   .library .toolbar input { flex-basis: 100%; }
   .library .toolbar > select { flex: 1 1 40%; min-width: 0; max-width: none; }
-  .library .total { flex: 1; text-align: right; }
 }
 
 .library .detail > .preview { scroll-margin-top: 60px; }

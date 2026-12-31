@@ -1,5 +1,4 @@
-.settings { max-width: 1080px; margin: 8px auto 40px; }
-.settings h1 { margin: 0 0 18px; font-size: 24px; }
+.settings .page-head { margin-bottom: 14px; }
 .settings h2 { margin: 0; font-size: 17px; }
 .settings p { margin: 0; color: var(--muted); }
 .settings .error, .settings button.remove { color: var(--danger); }

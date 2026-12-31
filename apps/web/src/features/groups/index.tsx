@@ -26,7 +26,10 @@ export function GroupsPage() {
   });
   return (
     <div className="groups">
-      <h1>그룹</h1>
+      <header className="page-head">
+        <h1>그룹</h1>
+        {groups.data && <span className="count">{groups.data.length.toLocaleString()}개</span>}
+      </header>
       <p className="hint">이름을 정해 폴더나 영상을 구분합니다. 그룹을 바꾸거나 지워도 원본 파일은 그대로입니다.</p>
       <form className="row" onSubmit={(event) => { event.preventDefault(); create.mutate(name); }}>
         <input aria-label="새 그룹 이름" placeholder="새 그룹 이름" maxLength={50} value={name} onChange={(event) => setName(event.target.value)} />
@@ -37,7 +40,9 @@ export function GroupsPage() {
       {groups.data?.length === 0 && (
         <p className="empty hint">아직 그룹이 없습니다. 그룹을 만든 뒤 폴더를 지정하거나, 영상 화면에서 영상을 골라 넣으세요.</p>
       )}
-      {groups.data?.map((group) => <GroupCard key={group.id} group={group} />)}
+      <div className="group-cards">
+        {groups.data?.map((group) => <GroupCard key={group.id} group={group} />)}
+      </div>
     </div>
   );
 }

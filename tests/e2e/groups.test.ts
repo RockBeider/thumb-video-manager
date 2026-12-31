@@ -126,7 +126,7 @@ test('그룹에 폴더와 영상을 지정하고, 일부를 제외하고, 그룹
     await browser.click({ css: '.group-card', text: '그룹 없음' });
     await cards('talk.mp4', 'beach-copy.mp4', 'loose.mp4');
     assert.equal(await browser.evaluate(() => document.querySelector('.card-name')?.textContent), 'beach-copy.mp4');
-    await browser.click({ css: '.toolbar button', text: '선택' });
+    await browser.click({ css: '.page-head button', text: '선택' });
     await browser.click({ css: '.card', text: 'talk.mp4' });
     await browser.click({ css: '.view-options button', text: '그룹 목록으로' });
     await browser.click({ css: '.group-card', text: '여행' });
@@ -149,7 +149,7 @@ test('그룹에 폴더와 영상을 지정하고, 일부를 제외하고, 그룹
   await step('그룹 없는 영상을 골라 한꺼번에 넣고 뺀다', async () => {
     await choose('.toolbar select[aria-label="그룹"]', '그룹 없음');
     await cards('hill.mp4', 'talk.mp4', 'beach-copy.mp4', 'loose.mp4');
-    await browser.click({ css: '.toolbar button', text: '선택' });
+    await browser.click({ css: '.page-head button', text: '선택' });
     await browser.click({ css: '.selection-bar button', text: '모두 선택' });
     await browser.find({ css: '.selection-bar strong', text: '4개 선택' });
     for (const name of ['hill.mp4', 'loose.mp4']) await browser.click({ css: '.card', text: name });

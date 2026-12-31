@@ -228,7 +228,7 @@ export function SettingsPage() {
   const settings = useQuery({ queryKey: queryKeys.settings, queryFn: api.settings });
   return (
     <div className="settings">
-      <h1>설정</h1>
+      <header className="page-head"><h1>설정</h1></header>
       <div className="columns">
         {settings.data ? <Editor key={JSON.stringify({ ...settings.data, imageDir: '' })} saved={settings.data} /> :
           settings.isPending ? <p>설정을 불러오는 중입니다.</p> : <ErrorMessage error={settings.error} />}

@@ -13,11 +13,9 @@
 
   display: grid;
   gap: 16px;
-  max-width: 1480px;
-  margin: 0 auto 40px;
 }
 
-.duplicates h1 { margin: 0; font-size: 24px; }
+.duplicates h1 { margin: 0; font-size: 22px; line-height: 36px; }
 .duplicates h2 { margin: 0; font-size: 18px; }
 .duplicates h3 { margin: 0; font-size: 14px; }
 .duplicates p { margin: 0; }
@@ -43,7 +41,7 @@
 .duplicates .dup-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
 }
@@ -106,7 +104,7 @@
 /* 목록 아래쪽에서 삭제해도 결과와 실패 사유가 보이게 한다. */
 .duplicates .dup-banner-sticky {
   position: sticky;
-  top: 50px;
+  top: var(--topbar);
   z-index: 5;
   max-height: 40vh;
   overflow-y: auto;

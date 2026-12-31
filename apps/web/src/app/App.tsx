@@ -6,7 +6,7 @@ import { PeoplePage } from '../features/people/index.tsx';
 import { PersonPage } from '../features/people/PersonPage.tsx';
 import { SuggestionsPage } from '../features/people/SuggestionsPage.tsx';
 import { SettingsPage } from '../features/settings/index.tsx';
-import { JobBar } from './JobBar.tsx';
+import { JobBar, JobError } from './JobBar.tsx';
 import { SetupNotice } from './SetupNotice.tsx';
 import { useJobEvents } from './useJobs.ts';
 
@@ -25,9 +25,10 @@ export function App() {
           <NavLink to="/duplicates">중복</NavLink>
           <NavLink to="/settings">설정</NavLink>
         </nav>
+        <JobBar />
       </header>
       <SetupNotice />
-      <JobBar />
+      <JobError />
       <main>
         <Routes>
           <Route path="/" element={<LibraryPage />} />

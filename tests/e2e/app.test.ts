@@ -89,12 +89,12 @@ test('폴더 등록부터 중복 영상 삭제까지 브라우저에서 진행�
 
   await step('스캔하면 목록에 커버가 나타난다', async () => {
     await browser.click({ css: '.topbar a', text: '영상' });
-    await browser.click({ css: '.toolbar button.primary', text: '스캔' });
+    await browser.click({ css: '.page-head button.primary', text: '스캔' });
     await jobDone('scan');
     const generated = await jobDone('generate');
     assert.equal(generated.message, '완료 6, 실패 0');
 
-    await browser.find({ css: '.total', text: '영상 7개' });
+    await browser.find({ css: '.page-head .total', text: '7개' });
     await browser.waitFor('커버 6개', () =>
       browser.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.card img')].filter((image) => image.naturalWidth > 0).length === 6),
     );

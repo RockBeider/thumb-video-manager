@@ -72,6 +72,19 @@ export function Toolbar({ view, filters, folders, total, scanning, selecting, on
 
   return (
     <>
+      <header className="page-head">
+        <h1>영상</h1>
+        <span className="total" role="status">{total !== null && `${total.toLocaleString()}개`}</span>
+        <div className="end">
+          <button aria-pressed={selecting} disabled={!total && !selecting} onClick={() => onSelecting(!selecting)}>
+            선택
+          </button>
+          {/* 스캔 중에 다시 누르면 먼저 대기하던 생성 작업과 합쳐져 새 영상의 커버가 빠질 수 있다. */}
+          <button className="primary" disabled={!folders?.length || scanning || scan.isPending} onClick={() => scan.mutate()}>
+            {scanning ? '스캔 중' : '스캔'}
+          </button>
+        </div>
+      </header>
       <div className="toolbar" role="search">
         <SearchBox value={filters.search} onChange={onChange} />
         <select aria-label="폴더" value={folderId ?? ''} onChange={(event) => onChange({ folderId: parseId(event.target.value) })}>
@@ -134,18 +147,6 @@ export function Toolbar({ view, filters, folders, total, scanning, selecting, on
               <option value="large">크게</option>
             </select>
           </label>
-        </div>
-        <div className="toolbar-actions">
-          <span className="total" role="status">
-            {total !== null && `영상 ${total.toLocaleString()}개`}
-          </span>
-          <button aria-pressed={selecting} disabled={!total && !selecting} onClick={() => onSelecting(!selecting)}>
-            선택
-          </button>
-          {/* 스캔 중에 다시 누르면 먼저 대기하던 생성 작업과 합쳐져 새 영상의 커버가 빠질 수 있다. */}
-          <button className="primary" disabled={!folders?.length || scanning || scan.isPending} onClick={() => scan.mutate()}>
-            {scanning ? '스캔 중' : '스캔'}
-          </button>
         </div>
       </div>
       {scan.error && (

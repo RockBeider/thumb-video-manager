@@ -8,31 +8,62 @@
   --muted: light-dark(#5c6670, #9aa4ae);
   --accent: light-dark(#0b6e69, #4fc3bb);
   --danger: light-dark(#b3261e, #ff8a80);
+  /* 화면 아래에 떠 있는 선택 막대 */
+  --float: light-dark(#1b1f23, #e8eaed);
+  --on-float: light-dark(#ffffff, #1b1f23);
   --radius: 6px;
+  /* 상단 메뉴의 높이. 그 아래에 고정하는 요소의 위치도 여기에 맞춘다. */
+  --topbar: 52px;
   font: 14px/1.5 'Segoe UI', 'Malgun Gothic', sans-serif;
   color: var(--text);
   background: var(--bg);
 }
 * { box-sizing: border-box; }
+/* 스크롤 막대가 있는 화면과 없는 화면의 폭을 같게 한다. */
+html { scrollbar-gutter: stable; }
 body { margin: 0; }
-main { padding: 16px; }
+/* 모든 화면이 이 폭을 그대로 쓴다. 화면마다 max-width를 따로 두지 않는다. */
+main { padding: 20px 24px 40px; }
+
+/* 화면 제목 줄. 어느 메뉴에서나 같은 자리에 온다. */
+.page-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 36px; }
+.page-head h1 { margin: 0; font-size: 22px; line-height: 36px; }
+.page-head .end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+
+/* 목록과 영상 상세를 나란히 놓는다. 기준 너비는 DetailPanel.tsx의 narrowQuery와 같아야 한다. */
+.split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.split.with-detail { grid-template-columns: minmax(0, 1fr) 400px; }
+@media (max-width: 900px) {
+  .split.with-detail { grid-template-columns: minmax(0, 1fr); }
+}
 button, input, select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 5px 10px; }
 button { cursor: pointer; }
 button:disabled { opacity: 0.5; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-.topbar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 24px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
-.topbar nav { display: flex; gap: 16px; }
-.topbar a { color: var(--muted); text-decoration: none; padding: 2px 0; }
-.topbar a.active { color: var(--text); border-bottom: 2px solid var(--accent); }
+.topbar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 24px; height: var(--topbar); padding: 0 24px; background: var(--surface); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.topbar nav { display: flex; align-self: stretch; gap: 4px; }
+.topbar a { display: flex; align-items: center; padding: 2px 12px 0; border-bottom: 2px solid transparent; color: var(--muted); text-decoration: none; }
+.topbar a:hover { color: var(--text); }
+.topbar a.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
 
-.jobbar { display: flex; align-items: center; gap: 12px; padding: 6px 16px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
-.jobbar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jobbar progress { flex: 1; min-width: 80px; accent-color: var(--accent); }
-.jobbar button { white-space: nowrap; }
-.jobbar-error { color: var(--danger); }
+/* 작업이 시작되고 끝나도 화면이 밀리지 않도록 상단 메뉴 안에 둔다. */
+.jobbar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: 1; min-width: 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.jobbar-label { overflow: hidden; text-overflow: ellipsis; }
+.jobbar progress { flex: none; width: 110px; accent-color: var(--accent); }
+.jobbar-error { padding: 8px 24px; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--danger); overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .topbar { gap: 12px; padding: 0 16px; }
+  .topbar > strong, .jobbar > :is(.jobbar-label, .jobbar-queued) { display: none; }
+  .jobbar progress { width: 56px; }
+  main { padding-inline: 16px; }
+}
+@media (max-width: 520px) {
+  .topbar a { padding-inline: 8px; }
+  .jobbar progress { display: none; }
+}
 
-.setup-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--danger); overflow-wrap: anywhere; }
+.setup-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 8px 24px; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--danger); overflow-wrap: anywhere; }
 .setup-notice a { color: var(--accent); }
 
 .thumb { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #000; border-radius: var(--radius); }
